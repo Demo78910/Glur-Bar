@@ -868,11 +868,10 @@ async function updateGlurAccount(user){
     if(serial!==glurAccountLookupSerial||currentUser?.id!==user.id)return;
     if(error)throw error;
     const identity=Array.isArray(data)?data[0]:data;
-    const name=String(identity?.display_name||identity?.username||'ผู้ใช้งาน').trim();
     const {data:developer}=await glurSupabase.rpc('glur_is_developer',{p_shop_id:GLUR_SHOP_ID});
     if(serial!==glurAccountLookupSerial||currentUser?.id!==user.id)return;
-    const role=developer===true?'นักพัฒนา':String(identity?.role||'ผู้ใช้งาน').trim();
-    el.textContent=name+' · '+role;
+    const role=developer===true?'นักพัฒนา':String(identity?.role||'พนักงาน').trim();
+    el.textContent=role;
   }catch(e){
     if(serial===glurAccountLookupSerial&&currentUser?.id===user.id){
       el.textContent='ไม่สามารถโหลดชื่อผู้ใช้งาน';
@@ -1836,7 +1835,7 @@ function pbRender(){
  <div class="row between" style="margin-bottom:12px"><strong>สูตร Pre-batch (${pbRecipes.length})</strong><div class="actions"><button class="btn secondary smallbtn" id="pbRefresh">↻</button>${mayEdit?'<button class="btn smallbtn" id="pbCreate">＋ สร้างสูตร</button>':''}</div></div>
  ${pbError?`<div class="hint warn">${esc(pbError)} · กรุณาติดตั้งไฟล์ SQL ก่อน</div>`:''}
  <div class="card">${pbRecipes.map(r=>{const out=pbStock(r.output_stock_id);return `<div class="item"><div><div class="item-name">${esc(r.name)}</div><div class="small muted">ผลผลิต: ${esc(out?.name||'ไม่พบสต๊อกผลผลิต')} · คงเหลือ ${num(out?.quantity)} ${esc(out?.unit||'')} · ${out?.estimated_cost?'ต้นทุนประมาณ':'ต้นทุนสต๊อก'} ${glurUnitCostMoney(out?.cost_per_unit)}/${esc(out?.unit||'')}</div><div class="small muted">${r.ingredients.length} วัตถุดิบ · ${num(r.standard_yield)>0?'1 สูตร ≈ '+num(r.standard_yield).toLocaleString('th-TH')+' '+esc(out?.unit||''):'ยังไม่ได้ระบุผลผลิตต่อสูตร'}</div></div><button class="btn secondary smallbtn" data-pb-produce="${r.id}">รายละเอียด / ผลิต</button></div>`}).join('')||empty(pbReady?'ยังไม่มีสูตร Pre-batch':'กำลังโหลด…')}</div>
- <div class="section-title">ประวัติผลิตล่าสุด</div><div class="card">${pbBatches.map(b=>{const r=pbRecipes.find(x=>x.id===b.recipe_id);return `<div class="item"><div><strong>${esc(r?.name||'สูตรเดิม')}</strong><div class="small muted">${esc(glurSaleDate(b.produced_at))} · ได้ ${num(b.produced_qty)} ${esc(pbUnit(r?.output_stock_id))} · ${esc(String(b.produced_by||'').slice(0,8))}…</div>${b.notes?`<div class="small muted">${esc(b.notes)}</div>`:''}</div><strong>${money(b.total_cost)}</strong></div>`}).join('')||empty('ยังไม่มีประวัติผลิต')}</div>`);
+ <div class="section-title">ประวัติผลิตล่าสุด</div><div class="card">${pbBatches.map(b=>{const r=pbRecipes.find(x=>x.id===b.recipe_id);return `<div class="item"><div><strong>${esc(r?.name||'สูตรเดิม')}</strong><div class="small muted">${esc(glurSaleDate(b.produced_at))} · ได้ ${num(b.produced_qty)} ${esc(pbUnit(r?.output_stock_id))}</div>${b.notes?`<div class="small muted">${esc(b.notes)}</div>`:''}</div><strong>${money(b.total_cost)}</strong></div>`}).join('')||empty('ยังไม่มีประวัติผลิต')}</div>`);
  document.getElementById('pbRefresh').onclick=async()=>{await loadCloudStock();await pbLoad()};
  if(mayEdit)document.getElementById('pbCreate').onclick=()=>{pbMode='create';pbRender()};
  document.querySelectorAll('[data-pb-produce]').forEach(b=>b.onclick=()=>{pbSelected=b.dataset.pbProduce;pbMode='produce';pbRender()});
