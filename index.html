@@ -3420,11 +3420,11 @@ input,select,textarea{font-size:16px!important;min-height:44px;padding:10px 11px
   const {data,error}=await glurSupabase.rpc('glur_is_developer',{p_shop_id:null});
   if(request!==serial)return;
   glurModeDeveloper=!error&&data===true;
-  if(!glurModeDeveloper&&GLUR_SHOP_ID===GLUR_TEST_SHOP_ID){sessionStorage.setItem('glur_selected_mode','LIVE');location.reload();return}
+  // Shop owners may use their assigned TEST shop; developer status is not required.
   prior(user);if(window.glurPaintMode)window.glurPaintMode();
  };
  const previousPermissions=glurLoadMyPermissions;
- glurLoadMyPermissions=async function(...args){await previousPermissions.apply(this,args);glurModeDeveloper=glurIsDeveloper();if(!glurModeDeveloper&&GLUR_SHOP_ID===GLUR_TEST_SHOP_ID){sessionStorage.setItem('glur_selected_mode','LIVE');location.reload();return}if(window.glurPaintMode)window.glurPaintMode()};
+ glurLoadMyPermissions=async function(...args){await previousPermissions.apply(this,args);glurModeDeveloper=glurIsDeveloper();if(window.glurPaintMode)window.glurPaintMode()};
 })();
 </script>
 <script>
