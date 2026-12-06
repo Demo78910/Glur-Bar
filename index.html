@@ -1463,14 +1463,16 @@ function renderGlurSales(){
   const edit=glurCanAdjust()&&ingredients.length?'<button type="button" class="btn secondary smallbtn" data-glur-adjust="'+s.id+'" style="margin-top:8px">ปรับวัตถุดิบที่ใช้จริง</button>':'';
   return '<div class="item"><div style="min-width:0"><div class="item-name">'+title+'</div><div class="small muted">'+esc(glurSaleDate(s.sold_at||s.created_at))+' · ต้นทุน '+money(s.total_cost)+'</div>'+(s.note?'<div class="small muted">หมายเหตุ: '+esc(s.note)+'</div>':'')+edit+(glurEditingSaleId===s.id&&glurCanAdjust()?glurAdjustmentEditor(s,ingredients):'')+'</div><strong>'+money(s.total_amount)+'</strong></div>';
  }).join('');
- const menuHtml=shown.map(r=>'<button type="button" class="glur-qmenu" data-qadd="'+r.id+'"><strong>'+esc(r.name)+'</strong><span>'+money(r.selling_price)+' / แก้ว</span><b>＋</b></button>').join('');
+ const menuHtml=shown.map(r=>{const qty=num(glurQuickCart[r.id]||0);return '<button type="button" class="glur-qmenu '+(qty?'has-qty':'')+'" data-qadd="'+r.id+'"><strong>'+esc(r.name)+'</strong><span>'+money(r.selling_price)+' / แก้ว</span><b class="glur-qcount">'+(qty?qty:'＋')+'</b>'+(qty?'<small class="glur-qselected">เลือกแล้ว · '+qty+' แก้ว</small>':'')+'</button>'}).join('');
  const cartHtml=cart.map(x=>'<div class="glur-qrow" data-qrow="'+x.id+'"><div class="glur-qinfo"><strong>'+esc(x.r.name)+'</strong><small>'+money(x.r.selling_price)+' / แก้ว · รวม '+money(num(x.r.selling_price)*x.qty)+'</small>'+(glurQuickEditing===x.id?'<div class="glur-qedit"><label>แก้จำนวนแก้ว</label><input type="number" min="0" step="1" inputmode="numeric" data-qinput="'+x.id+'" value="'+x.qty+'"><button type="button" class="btn secondary smallbtn" data-qsave="'+x.id+'">บันทึก</button><button type="button" class="btn danger smallbtn" data-qremove="'+x.id+'">ลบ</button></div>':'')+'</div><button type="button" class="glur-qstep" data-qminus="'+x.id+'">−</button><b>'+x.qty+'</b><button type="button" class="glur-qstep" data-qplus="'+x.id+'">＋</button><button type="button" class="btn secondary smallbtn" data-qedit="'+x.id+'">แก้ไข</button></div>').join('');
  shell('ขายเครื่องดื่ม · ออนไลน์',
  '<style>'+
  '.glur-qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}'+
  '.glur-qmenu{position:relative;text-align:left;display:flex;flex-direction:column;gap:9px;min-height:105px;padding:13px 45px 13px 13px;border:1px solid #e5d8ca;border-radius:15px;background:#fff;color:#493629}'+
  '.glur-qmenu span,.glur-qinfo small{font-size:12px;color:#8b796b}'+
- '.glur-qmenu b{position:absolute;right:10px;bottom:10px;border-radius:50%;background:#9b582f;color:white;width:32px;height:32px;text-align:center;line-height:32px;font-size:23px}'+
+ '.glur-qmenu.has-qty{border:2px solid #9b582f;background:#fff8f0;padding-right:58px}'+
+ '.glur-qmenu b.glur-qcount{position:absolute;right:10px;bottom:10px;border-radius:999px;background:#9b582f;color:white;min-width:42px;height:42px;padding:0 8px;box-sizing:border-box;text-align:center;line-height:42px;font-size:22px;font-weight:800}'+
+ '.glur-qselected{display:inline-block;color:#9b582f;font-size:12px;font-weight:750}'+
  '.glur-qrow{display:flex;align-items:center;gap:7px;padding:12px 0;border-bottom:1px solid #eadfd5;touch-action:pan-y}'+
  '.glur-qinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}'+
  '.glur-qstep{border:1px solid #dfcfc0;border-radius:9px;background:#f8f1ea;color:#65452f;width:32px;height:34px;font-size:20px}'+
