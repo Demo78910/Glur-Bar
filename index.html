@@ -1516,19 +1516,22 @@ function renderGlurSales(){
   const sum=rows.reduce((n,x)=>n+(mode==='ent'?0:mode==='custom'?override:num(x.r.selling_price))*x.qty,0);
   const desc=rows.map(x=>x.r.name+' × '+x.qty).join('\n');
   if(!confirm('ยืนยันขายทั้งหมด\n'+desc+'\nรวม '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว\nยอด '+money(sum)+'\nตัดสต๊อกตามสูตร?'))return;
-  glurSalesBusy=true;document.getElementById('glurQuickSubmit').disabled=true;let done=0;
+  glurSalesBusy=true;document.getElementById('glurQuickSubmit').disabled=true;
   try{
-   for(const x of rows){
+   const batchItems=rows.map(x=>{
     const price=mode==='ent'?0:mode==='custom'?override:num(x.r.selling_price);
     const key='glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id;
     const fp=JSON.stringify([x.id,x.qty,note,mode,price]);let pending;try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch(_){pending=null}
     if(!pending||pending.fingerprint!==fp){pending={fingerprint:fp,key:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(pending))}
-    const {error}=await glurSupabase.rpc('glur_record_sale_priced',{p_shop_id:GLUR_SHOP_ID,p_recipe_id:x.id,p_quantity:x.qty,p_note:mode==='ent'?'[ENT]'+(note?' '+note:''):(note||null),p_request_key:pending.key,p_mode:mode,p_unit_price:price});
-    if(error)throw new Error(x.r.name+': '+error.message);
-    done++;
-   }
-   for(const x of rows)sessionStorage.removeItem('glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id);glurQuickCart={};window.glurQuickCart=glurQuickCart;glurQuickEditing='';toast('บันทึกสำเร็จ '+done+' เมนู · '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว');
-  }catch(err){toast('บันทึกแล้ว '+done+'/'+rows.length+' เมนู · รายการที่เหลือยังคงอยู่: '+(err.message||err))}
+    return {recipe_id:x.id,quantity:x.qty,note:mode==='ent'?'[ENT]'+(note?' '+note:''):(note||null),request_key:pending.key,mode,unit_price:price};
+   });
+   const {data,error}=await glurSupabase.rpc('glur_record_sales_batch',{p_shop_id:GLUR_SHOP_ID,p_items:batchItems});
+   if(error)throw error;
+   if(!Array.isArray(data)||data.length!==rows.length)throw new Error('ผลตอบกลับจากระบบขายไม่ครบ กรุณารีเฟรชเพื่อตรวจสอบก่อนขายซ้ำ');
+   for(const x of rows)sessionStorage.removeItem('glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id);
+   glurQuickCart={};window.glurQuickCart=glurQuickCart;glurQuickEditing='';
+   toast('บันทึกสำเร็จ '+data.length+' เมนู · '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว');
+  }catch(err){toast('ไม่สามารถบันทึกชุดรายการได้ · ระบบย้อนกลับทั้งชุดแล้ว: '+(err.message||err))}
   finally{glurSalesBusy=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(currentUser&&page==='sales')renderGlurSales()}
  };
 }
