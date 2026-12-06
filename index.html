@@ -1521,11 +1521,11 @@ function renderGlurSales(){
     const key='glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id;
     const fp=JSON.stringify([x.id,x.qty,note,mode,price]);let pending;try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch(_){pending=null}
     if(!pending||pending.fingerprint!==fp){pending={fingerprint:fp,key:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(pending))}
-    const {error}=await glurSupabase.rpc('glur_record_sale_priced',{p_shop_id:GLUR_SHOP_ID,p_recipe_id:x.id,p_quantity:x.qty,p_note:note||null,p_request_key:pending.key,p_mode:mode,p_unit_price:price});
+    const {error}=await glurSupabase.rpc('glur_record_sale_priced',{p_shop_id:GLUR_SHOP_ID,p_recipe_id:x.id,p_quantity:x.qty,p_note:mode==='ent'?'[ENT]'+(note?' '+note:''):(note||null),p_request_key:pending.key,p_mode:mode,p_unit_price:price});
     if(error)throw new Error(x.r.name+': '+error.message);
-    sessionStorage.removeItem(key);done++;
+    done++;
    }
-   glurQuickCart={};window.glurQuickCart=glurQuickCart;glurQuickEditing='';toast('บันทึกสำเร็จ '+done+' เมนู · '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว');
+   for(const x of rows)sessionStorage.removeItem('glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id);glurQuickCart={};window.glurQuickCart=glurQuickCart;glurQuickEditing='';toast('บันทึกสำเร็จ '+done+' เมนู · '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว');
   }catch(err){toast('บันทึกแล้ว '+done+'/'+rows.length+' เมนู · รายการที่เหลือยังคงอยู่: '+(err.message||err))}
   finally{glurSalesBusy=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(currentUser&&page==='sales')renderGlurSales()}
  };
