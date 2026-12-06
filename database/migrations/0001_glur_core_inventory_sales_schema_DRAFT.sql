@@ -176,19 +176,24 @@ create index if not exists glur_sales_shop_sold_at_idx on public.glur_sales(shop
 
 create table if not exists public.glur_sale_ingredients (
   id uuid primary key default gen_random_uuid(),
-  sale_id uuid not null references public.glur_sales(id) on delete cascade,
-  stock_id uuid not null references public.glur_stock(id) on delete restrict,
+  shop_id uuid not null,
+  sale_id uuid not null,
+  stock_id uuid not null,
+  foreign key (shop_id,sale_id) references public.glur_sales(shop_id,id) on delete cascade,
+  foreign key (shop_id,stock_id) references public.glur_stock(shop_id,id) on delete restrict,
   quantity_used numeric(14,4) not null check (quantity_used > 0),
   cost_per_unit numeric(14,6) not null default 0 check (cost_per_unit >= 0),
   created_at timestamptz not null default now()
 );
-create index if not exists glur_sale_ingredients_sale_idx on public.glur_sale_ingredients(sale_id);
+create index if not exists glur_sale_ingredients_sale_idx on public.glur_sale_ingredients(shop_id,sale_id);
 
 create table if not exists public.glur_sale_adjustments (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null,
-  sale_id uuid not null references public.glur_sales(id) on delete cascade,
-  stock_id uuid not null references public.glur_stock(id) on delete restrict,
+  sale_id uuid not null,
+  stock_id uuid not null,
+  foreign key (shop_id,sale_id) references public.glur_sales(shop_id,id) on delete cascade,
+  foreign key (shop_id,stock_id) references public.glur_stock(shop_id,id) on delete restrict,
   quantity_before numeric(14,4) not null,
   quantity_after numeric(14,4) not null,
   reason text not null,
@@ -243,7 +248,7 @@ create policy glur_stock_movements_manager_write on public.glur_stock_movements 
 alter table public.glur_sales enable row level security;
 create policy glur_sales_member_read on public.glur_sales for select to authenticated using (public.glur_is_shop_member(shop_id));
 alter table public.glur_sale_ingredients enable row level security;
-create policy glur_sale_ingredients_member_read on public.glur_sale_ingredients for select to authenticated using (exists(select 1 from public.glur_sales s where s.id=sale_id and public.glur_is_shop_member(s.shop_id)));
+create policy glur_sale_ingredients_member_read on public.glur_sale_ingredients for select to authenticated using (public.glur_is_shop_member(shop_id));
 alter table public.glur_sale_adjustments enable row level security;
 create policy glur_sale_adjustments_manager_read on public.glur_sale_adjustments for select to authenticated using (public.glur_is_shop_manager(shop_id));
 
