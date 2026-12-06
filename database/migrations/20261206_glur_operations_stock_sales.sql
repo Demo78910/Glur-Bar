@@ -333,3 +333,63 @@ revoke all on function public.glur_adjust_sale_ingredient(uuid,uuid,numeric,text
 grant execute on function public.glur_adjust_sale_ingredient(uuid,uuid,numeric,text) to authenticated;
 revoke all on function public.glur_save_recipe_cost_version(uuid,uuid,date,text) from public,anon;
 grant execute on function public.glur_save_recipe_cost_version(uuid,uuid,date,text) to authenticated;
+
+
+-- Custom cocktail costing includes non-stock catalog items; only those are stored in nonstock_snapshot.
+CREATE OR REPLACE FUNCTION public.glur_record_custom_cocktail_v2(p_shop_id uuid, p_name text, p_unit_price numeric, p_quantity integer, p_ingredients jsonb, p_nonstock jsonb, p_note text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+ v_uid uuid:=auth.uid();v_sale_id uuid;v_item jsonb;v_stock_id uuid;v_catalog_id uuid;
+ v_qty numeric;v_before numeric;v_cost numeric;v_total_cost numeric:=0;v_snapshot jsonb:='[]'::jsonb;
+ v_name text;v_unit text;v_package numeric;v_price numeric;v_unit_cost numeric;
+begin
+ if v_uid is null or not public.glur_is_shop_member(p_shop_id) then raise exception 'Not authorized'; end if;
+ if nullif(btrim(p_name),'') is null or p_unit_price is null or p_unit_price<0 or p_quantity is null or p_quantity<=0
+  or jsonb_typeof(p_ingredients)<>'array' or jsonb_typeof(coalesce(p_nonstock,'[]'::jsonb))<>'array' then raise exception 'Invalid custom sale'; end if;
+ if jsonb_array_length(p_ingredients)+jsonb_array_length(coalesce(p_nonstock,'[]'::jsonb))=0 then raise exception 'At least one ingredient is required'; end if;
+ for v_item in select value from jsonb_array_elements(p_ingredients) loop
+  v_stock_id:=(v_item->>'stock_id')::uuid; v_qty:=(v_item->>'quantity')::numeric*p_quantity;
+  if v_qty<=0 then raise exception 'Invalid stock ingredient quantity'; end if;
+  select quantity,cost_per_unit into v_before,v_cost from public.glur_stock where shop_id=p_shop_id and id=v_stock_id and is_active for update;
+  if v_before is null or v_before<v_qty then raise exception 'Insufficient stock for custom cocktail'; end if;
+  update public.glur_stock set quantity=quantity-v_qty,updated_at=now() where shop_id=p_shop_id and id=v_stock_id;
+  v_total_cost:=v_total_cost+v_qty*v_cost;
+ end loop;
+ for v_item in select value from jsonb_array_elements(coalesce(p_nonstock,'[]'::jsonb)) loop
+  v_catalog_id:=(v_item->>'catalog_id')::uuid; v_qty:=(v_item->>'quantity')::numeric*p_quantity;
+  if v_qty<=0 then raise exception 'Invalid non-stock ingredient quantity'; end if;
+  select c.name,c.unit,coalesce(h.purchase_price,c.purchase_price),coalesce(h.package_size,c.package_size)
+  into v_name,v_unit,v_price,v_package
+  from public.glur_cost_catalog c
+  left join lateral (select ch.purchase_price,ch.package_size from public.glur_cost_catalog_history ch
+    where ch.shop_id=c.shop_id and ch.catalog_id=c.id and ch.effective_date<=(now() at time zone 'Asia/Bangkok')::date
+    order by ch.effective_date desc,ch.created_at desc limit 1) h on true
+  where c.shop_id=p_shop_id and c.id=v_catalog_id;
+  if v_name is null or v_package is null or v_package<=0 or v_price is null then raise exception 'Non-stock cost item not found or has no price'; end if;
+  v_unit_cost:=v_price/v_package;
+  v_total_cost:=v_total_cost+v_qty*v_unit_cost;
+  v_snapshot:=v_snapshot||jsonb_build_array(jsonb_build_object('catalog_id',v_catalog_id,'name',v_name,'quantity',v_qty,'unit',v_unit,'cost_per_unit',v_unit_cost));
+ end loop;
+ insert into public.glur_sales(shop_id,sold_by,recipe_name,quantity_sold,unit_price,total_amount,total_cost,note,nonstock_snapshot)
+ values(p_shop_id,v_uid,btrim(p_name),p_quantity,p_unit_price,p_unit_price*p_quantity,v_total_cost,p_note,v_snapshot)
+ returning id into v_sale_id;
+ for v_item in select value from jsonb_array_elements(p_ingredients) loop
+  v_stock_id:=(v_item->>'stock_id')::uuid; v_qty:=(v_item->>'quantity')::numeric*p_quantity;
+  select cost_per_unit into v_cost from public.glur_stock where shop_id=p_shop_id and id=v_stock_id;
+  insert into public.glur_sale_ingredients(shop_id,sale_id,stock_id,quantity_used,cost_per_unit)
+  values(p_shop_id,v_sale_id,v_stock_id,v_qty,v_cost);
+  update public.glur_stock_movements set reference_id=v_sale_id
+  where shop_id=p_shop_id and stock_id=v_stock_id and created_by=v_uid and reason='Custom sale: '||btrim(p_name)
+   and reference_id is null and created_at>=now()-interval '10 seconds';
+ end loop;
+ insert into public.glur_sale_items(shop_id,sale_id,recipe_name,quantity,unit_price)
+ values(p_shop_id,v_sale_id,btrim(p_name),p_quantity,p_unit_price);
+ return v_sale_id;
+end $function$
+
+revoke all on function public.glur_record_custom_cocktail_v2(uuid,text,numeric,integer,jsonb,jsonb,text) from public,anon;
+grant execute on function public.glur_record_custom_cocktail_v2(uuid,text,numeric,integer,jsonb,jsonb,text) to authenticated;
