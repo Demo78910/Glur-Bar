@@ -349,6 +349,43 @@ body{background:#100f0f;font-size:14px;line-height:1.55}
 .glur-recipe-categories button{min-width:0;padding:10px 5px!important;font-size:14px!important;white-space:normal}
 @media(max-width:360px){.glur-recipe-actions button{font-size:13px}.glur-recipe-categories button{font-size:12px!important}}
 .glur-pos-menu-item{padding:13px 14px;min-height:68px;gap:8px}.glur-pos-details{gap:3px}.glur-pos-details strong{font-size:16px}.glur-pos-price{font-size:16px}.glur-pos-sub{font-size:12px}.glur-pos-arrow{font-size:24px}.glur-recipe-categories button{font-size:13px!important;padding:12px 3px!important}
+
+/* GLUR SIMPLE-PRO UX v1 — mobile-first navigation and progressive disclosure */
+@media(max-width:849px){
+ .top{padding:13px 16px 10px}
+ .wrap{padding:14px 12px calc(112px + env(safe-area-inset-bottom))}
+ .glur-account{padding:8px 14px!important;min-height:44px}
+ .nav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:6px 8px calc(7px + env(safe-area-inset-bottom));overflow:visible;box-shadow:0 -8px 28px #0006;backdrop-filter:blur(14px);background:#191513f2;border-top:1px solid #604331}
+ .nav .nav-group{display:none!important}
+ .nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:58px;padding:7px 2px;border-radius:12px;font-size:11px;line-height:1.15;white-space:nowrap}
+ .nav button span{display:block;font-size:20px;line-height:1;margin:0}
+ .nav button.active{background:#74391f;color:#fff4eb}
+ .nav button[data-page="team"],.nav button[data-page="activity-audit"],.nav button[data-page="audit"],.nav button[data-page="settings"],.nav button[data-page="prebatch"],.nav button[data-page="receiving"],.nav button[data-page="costs"],.nav button[data-page="reports"],.nav button[data-page="closing"],.nav button[data-page="profit"],.nav button[data-page="closing-report"]{display:none!important}
+ .page-title{font-size:22px;margin:4px 0 14px}
+ .card{padding:14px;border-radius:16px}
+ .btn{min-height:44px;border-radius:12px}
+ input,select,textarea{min-height:44px;font-size:16px}
+ .section-title{font-size:16px}
+ .grid{gap:9px}
+}
+.glur-more-page{display:grid;gap:12px}
+.glur-more-group{background:linear-gradient(140deg,#211b18,#171514);border:1px solid var(--line);border-radius:16px;padding:13px}
+.glur-more-group h3{font-size:14px;color:var(--gold2);margin:0 0 9px}
+.glur-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.glur-more-link{display:flex;align-items:center;gap:10px;text-align:left;min-height:56px;padding:11px;border:1px solid var(--line);border-radius:12px;background:#211b18;color:var(--text);font-weight:650}
+.glur-more-link span:first-child{font-size:20px;width:26px;text-align:center;color:var(--gold2)}
+.glur-more-link:active{transform:scale(.98);background:#38271e}
+.glur-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 16px}
+.glur-quick-actions button{min-height:58px;display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;padding:12px;border-radius:14px}
+.glur-quick-actions button span{font-size:20px}
+.glur-home-intro{color:var(--muted);font-size:12px;margin-top:-6px}
+@media(min-width:850px){
+ .nav{display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;width:220px;right:auto;top:120px;bottom:0;padding:12px}
+ .nav button{flex:none;text-align:left;min-height:44px;font-size:14px}
+ .nav button span{display:inline-block;margin-right:8px}
+ .nav .nav-group{display:block}
+ .wrap{margin-left:220px;max-width:calc(1240px - 220px)}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style id="glur-cost-clarity-v1">
@@ -434,7 +471,7 @@ body{background:#100f0f;font-size:14px;line-height:1.55}
 <nav class="nav" id="nav" aria-label="เมนูหลัก">
 <div class="nav-group" aria-hidden="true">ภาพรวมร้าน</div>
 <button data-page="dashboard" class="active"><span>⌂</span>ภาพรวม</button><div class="nav-group" aria-hidden="true">จัดการบาร์</div><button data-page="stock"><span>▤</span>สต๊อก</button><button data-page="recipes"><span>✧</span>สูตร</button><button data-page="prebatch"><span>⚗</span>Pre-batch</button><button data-page="sales"><span>＋</span>ขาย</button><button data-page="receiving"><span>⇩</span>รับเข้า</button><button data-page="costs"><span>฿</span>ค่าใช้จ่าย</button><div class="nav-group" aria-hidden="true">รายงานและการเงิน</div><button data-page="reports"><span>▥</span>รายงาน</button><button data-page="closing"><span>✓</span>ปิดยอด</button><button data-page="profit"><span>↗</span>กำไร</button><button data-page="closing-report"><span>▦</span>สรุปปิดยอด</button><div class="nav-group" aria-hidden="true">การดูแลระบบ</div><button data-page="team" class="hidden"><span>♙</span>พนักงาน</button><button data-page="activity-audit" class="hidden">กิจกรรมพนักงาน</button>
-<button data-page="audit" class="hidden"><span>◷</span>ประวัติปรับ</button><button data-page="settings"><span>⚙</span>สำรอง</button>
+<button data-page="audit" class="hidden"><span>◷</span>ประวัติปรับ</button><button data-page="settings" class="hidden"><span>⚙</span>ตั้งค่า</button><button data-page="more"><span>•••</span>เพิ่มเติม</button>
 </nav>
 <div id="toast" class="toast hidden" role="status"></div>
 <script>
@@ -3641,6 +3678,64 @@ if(typeof renderStock==='function'){
 }
 })();
 </script>
+
+<script id="glur-simple-pro-ux-v1">
+(function(){
+ const originalSetPage=setPage;
+ const originalRender=render;
+ const groups=[
+  {title:'จัดการสต๊อกและการผลิต',items:[['stock','▤','สต๊อกวัตถุดิบ'],['receiving','⇩','รับสินค้าเข้า'],['prebatch','⚗','ผลิต Pre-batch'],['audit','◷','ประวัติปรับสต๊อก']]},
+  {title:'สูตรและยอดขาย',items:[['recipes','✧','สูตรเครื่องดื่ม'],['sales','＋','บันทึกยอดขาย'],['backdated-sales','↶','ลงขายย้อนหลัง'],['costs','฿','ค่าใช้จ่าย']]},
+  {title:'รายงานและสรุปผล',items:[['reports','▥','รายงาน'],['profit','↗','กำไรและต้นทุน'],['closing','✓','ปิดยอดประจำวัน'],['closing-report','▦','ประวัติปิดยอด']]},
+  {title:'ตั้งค่าและผู้ดูแล',items:[['team','♙','จัดการพนักงาน'],['activity-audit','◷','กิจกรรมพนักงาน'],['settings','⚙','ตั้งค่าและสำรองข้อมูล']]}
+ ];
+ function renderMore(){
+  document.body.dataset.glurPage='more';
+  const app=document.getElementById('app');
+  app.innerHTML='<div class="page-title">เพิ่มเติม</div><p class="glur-home-intro">เครื่องมือทั้งหมดของ GLUR.BAR จัดเป็นหมวดหมู่ กดเพื่อเข้าใช้งานได้เลย</p><div class="glur-more-page">'+groups.map(g=>'<section class="glur-more-group"><h3>'+g.title+'</h3><div class="glur-more-grid">'+g.items.map(x=>'<button type="button" class="glur-more-link" data-more-page="'+x[0]+'"><span>'+x[1]+'</span><span>'+x[2]+'</span></button>').join('')+'</div></section>').join('')+'</div>';
+ }
+ setPage=function(p){
+  if(p==='more'){
+   if(!currentUser)return;
+   page='more';
+   try{localStorage.setItem('glur_last_page_'+currentUser.id+'_'+GLUR_SHOP_ID,'more')}catch(e){}
+   if(location.hash!=='#more')history.replaceState(null,'','#more');
+   document.querySelectorAll('#nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='more'));
+   renderMore();return;
+  }
+  originalSetPage(p);
+ };
+ render=function(){
+  if(page==='more'){renderMore();return}
+  originalRender();
+  if(page==='dashboard'){
+   const app=document.getElementById('app');
+   if(app&&!app.querySelector('.glur-quick-actions')){
+    const quick=document.createElement('section');
+    quick.innerHTML='<div class="section-title" style="margin-top:8px">ทำรายการด่วน</div><div class="glur-quick-actions"><button class="btn secondary" type="button" data-quick-page="receiving"><span>⇩</span>รับสินค้าเข้า</button><button class="btn secondary" type="button" data-quick-page="stock"><span>▤</span>เช็กสต๊อก</button><button class="btn secondary" type="button" data-quick-page="sales"><span>＋</span>บันทึกยอดขาย</button><button class="btn secondary" type="button" data-quick-page="prebatch"><span>⚗</span>ผลิต Pre-batch</button></div>';
+    const title=app.querySelector('.page-title');
+    if(title)title.insertAdjacentElement('afterend',quick);
+    else app.prepend(quick);
+   }
+  }
+ };
+ document.addEventListener('click',function(e){
+  const more=e.target.closest('[data-more-page]');
+  if(more){setPage(more.dataset.morePage);return}
+  const quick=e.target.closest('[data-quick-page]');
+  if(quick)setPage(quick.dataset.quickPage);
+ });
+ const nav=document.getElementById('nav');
+ if(nav&&!nav.querySelector('[data-page="more"]')){const b=document.createElement('button');b.dataset.page='more';b.innerHTML='<span>•••</span>เพิ่มเติม';nav.appendChild(b)}
+ nav?.querySelectorAll('.nav-group').forEach(x=>x.classList.add('hidden'));
+ nav?.querySelectorAll('button[data-page]').forEach(b=>{
+  if(!['dashboard','stock','recipes','sales','more'].includes(b.dataset.page))b.classList.add('hidden');
+ });
+ const account=document.getElementById('glurAccount');
+ if(account){account.style.padding='8px 16px';account.style.display='';}
+})();
+</script>
+
 </body>
 </html>
 
