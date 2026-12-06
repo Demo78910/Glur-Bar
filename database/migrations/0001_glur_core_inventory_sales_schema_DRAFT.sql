@@ -169,7 +169,7 @@ create table if not exists public.glur_sales (
   is_backdated boolean not null default false,
   backdated_business_date date,
   request_key uuid,
-  foreign key (shop_id,recipe_id) references public.glur_recipes(shop_id,id) on delete set null
+  foreign key (shop_id,recipe_id) references public.glur_recipes(shop_id,id) on delete restrict
 );
 create unique index if not exists glur_sales_request_key_idx on public.glur_sales(shop_id,request_key) where request_key is not null;
 create index if not exists glur_sales_shop_sold_at_idx on public.glur_sales(shop_id,sold_at desc);
