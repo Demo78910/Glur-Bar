@@ -386,6 +386,46 @@ body{background:#100f0f;font-size:14px;line-height:1.55}
  .nav .nav-group{display:block}
  .wrap{margin-left:220px;max-width:calc(1240px - 220px)}
 }
+
+/* GLUR BAR — intentional mobile-first redesign */
+:root{--glur-ink:#241912;--glur-card:#fff;--glur-accent:#b95e32;--glur-soft:#f7e9dd}
+body{background:#f7f3ef;color:#2b211b}
+.top{background:#241912!important;border:0!important;padding:15px 18px!important;box-shadow:0 2px 16px #24191218}
+.brand{font-size:23px!important;letter-spacing:1.5px!important}
+.sub{opacity:.72;letter-spacing:1.2px}
+.glur-account{background:#fff!important;border-bottom:1px solid #eee1d7!important;color:#49372b!important;padding:8px 16px!important}
+.wrap{max-width:980px;padding:18px 14px calc(104px + env(safe-area-inset-bottom))!important}
+.page-title{font-size:24px!important;letter-spacing:-.5px;margin:6px 0 14px!important;color:#291c14}
+.card{background:#fff;border:1px solid #eee4dc;border-radius:18px;box-shadow:0 4px 18px #39251508}
+.btn{border-radius:13px;min-height:46px;font-weight:650}
+input,select,textarea{border-radius:12px!important;min-height:46px;font-size:16px!important}
+.section-title{font-size:16px;font-weight:750;color:#3b2b21}
+@media(max-width:849px){
+ .nav{position:fixed!important;left:0;right:0;top:auto!important;bottom:0!important;width:100%!important;height:auto!important;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;background:#fff!important;border-top:1px solid #e8ddd4!important;box-shadow:0 -5px 24px #2d211514!important;z-index:999!important
+ }
+ .nav .nav-group{display:none!important}
+ .nav button[data-page="dashboard"],.nav button[data-page="stock"],.nav button[data-page="sales"],.nav button[data-page="recipes"],.nav button[data-page="more"]{display:flex!important}
+ .nav button:not([data-page="dashboard"]):not([data-page="stock"]):not([data-page="sales"]):not([data-page="recipes"]):not([data-page="more"]){display:none!important}
+ .nav button{border:0!important;background:transparent!important;color:#88796f!important;min-width:0!important;min-height:54px!important;padding:5px 1px!important;border-radius:12px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px!important;font-size:10px!important;font-weight:650!important}
+ .nav button span{font-size:20px!important;line-height:1!important;margin:0!important}
+ .nav button.active{background:#f7e9dd!important;color:#9e4d27!important}
+ .wrap{padding:16px 13px calc(100px + env(safe-area-inset-bottom))!important}
+ .glur-home-hero{padding:19px!important;border-radius:22px!important;background:linear-gradient(135deg,#3a2419,#744329)!important;color:#fff!important;margin-bottom:14px}
+ .glur-home-hero .muted,.glur-home-hero .small{color:#f2d9c8!important}
+ .glur-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .glur-home-tile{background:#fff;border:1px solid #eee2d8;border-radius:17px;padding:14px;text-align:left;min-height:104px;color:#2c211a;box-shadow:0 3px 14px #39251508}
+ .glur-home-tile b{display:block;font-size:15px;margin-top:8px}
+ .glur-home-tile small{color:#8a786b;font-size:11px}
+ .glur-home-tile .ico{font-size:22px;color:#b65b32}
+ .glur-home-metric{background:#fff;border:1px solid #eee2d8;border-radius:16px;padding:13px}
+ .glur-home-metric strong{font-size:21px;display:block;margin-top:4px}
+ .glur-home-section{font-size:16px;font-weight:750;margin:20px 2px 10px}
+}
+.glur-more-page{display:grid;gap:12px}
+.glur-more-group{background:#fff;border:1px solid #eee2d8;border-radius:17px;padding:14px}
+.glur-more-group h3{color:#9d502d;font-size:14px;margin:0 0 10px}
+.glur-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.glur-more-link{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px;border:1px solid #eee2d8;border-radius:12px;background:#fff;color:#34271e;text-align:left;font-weight:650}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style id="glur-cost-clarity-v1">
@@ -3733,6 +3773,58 @@ if(typeof renderStock==='function'){
  });
  const account=document.getElementById('glurAccount');
  if(account){account.style.padding='8px 16px';account.style.display='';}
+})();
+</script>
+
+
+<script id="glur-real-mobile-redesign-v2">
+(function(){
+ const groups=[
+ {title:'สต๊อกและการผลิต',items:[['receiving','⇩','รับสินค้าเข้า'],['prebatch','⚗','ผลิต Pre-batch'],['audit','◷','ประวัติปรับสต๊อก']]},
+ {title:'สูตรและการขาย',items:[['costs','฿','ค่าใช้จ่าย'],['backdated-sales','↶','ลงขายย้อนหลัง']]},
+ {title:'รายงาน',items:[['reports','▥','รายงานยอดขาย'],['profit','↗','กำไรและต้นทุน'],['closing','✓','ปิดยอดประจำวัน'],['closing-report','▦','ประวัติปิดยอด']]},
+ {title:'จัดการระบบ',items:[['team','♙','พนักงาน'],['activity-audit','◷','กิจกรรมพนักงาน'],['settings','⚙','ตั้งค่าและสำรองข้อมูล']]}
+ ];
+ function more(){
+  const app=document.getElementById('app');
+  app.innerHTML='<div class="page-title">เมนูทั้งหมด</div><p class="small muted">เลือกงานที่ต้องการ ระบบจัดกลุ่มไว้ให้หาได้ง่ายขึ้น</p><div class="glur-more-page">'+groups.map(g=>'<section class="glur-more-group"><h3>'+g.title+'</h3><div class="glur-more-grid">'+g.items.map(x=>'<button class="glur-more-link" type="button" data-more-page="'+x[0]+'"><span>'+x[1]+'</span><span>'+x[2]+'</span></button>').join('')+'</div></section>').join('')+'</div>';
+ }
+ const baseSetPage=setPage;
+ setPage=function(p){if(p==='more'){if(!currentUser)return;page='more';document.querySelectorAll('#nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page==='more'));history.replaceState(null,'','#more');more();return;}baseSetPage(p)};
+ const baseDashboard=renderDashboard;
+ renderDashboard=function(){
+  const stock=cloudStock||[],low=stock.filter(x=>x.is_active!==false&&Number(x.quantity||0)<=Number(x.min_quantity||0));
+  const sales=glurSales||[],today=(typeof glurThaiBusinessToday==='function'?glurThaiBusinessToday():new Date().toISOString().slice(0,10));
+  const todays=sales.filter(x=>(x.backdated_business_date||String(x.sold_at||'').slice(0,10))===today);
+  const revenue=todays.reduce((a,x)=>a+Number(x.total_amount||0),0);
+  const currency=v=>'฿'+Number(v||0).toLocaleString('th-TH',{maximumFractionDigits:0});
+  const app=document.getElementById('app');
+  app.innerHTML='<div class="page-title">ภาพรวมร้าน</div>'+
+   '<section class="glur-home-hero"><div class="small">GLUR.BAR · ภาพรวมวันนี้</div><div style="font-size:28px;font-weight:800;margin:8px 0 2px">'+currency(revenue)+'</div><div class="small">ยอดขายวันนี้ · '+todays.length+' รายการ</div></section>'+
+   '<div class="glur-home-grid">'+
+   '<button class="glur-home-tile" data-quick="sales"><span class="ico">＋</span><b>บันทึกยอดขาย</b><small>บันทึกรายการขายใหม่</small></button>'+
+   '<button class="glur-home-tile" data-quick="stock"><span class="ico">▤</span><b>เช็กสต๊อก</b><small>'+stock.length+' รายการวัตถุดิบ</small></button>'+
+   '<button class="glur-home-tile" data-quick="receiving"><span class="ico">⇩</span><b>รับสินค้าเข้า</b><small>เพิ่มจำนวนและบันทึกต้นทุน</small></button>'+
+   '<button class="glur-home-tile" data-quick="prebatch"><span class="ico">⚗</span><b>ผลิต Pre-batch</b><small>ตัดวัตถุดิบและรับผลผลิต</small></button>'+
+   '</div>'+
+   '<div class="glur-home-section">สถานะร้าน</div><div class="glur-home-grid">'+
+   '<div class="glur-home-metric"><small>วัตถุดิบทั้งหมด</small><strong>'+stock.length+'</strong></div>'+
+   '<div class="glur-home-metric"><small>รายการใกล้หมด</small><strong style="color:'+(low.length?'#b54727':'#26734d')+'">'+low.length+'</strong></div></div>'+
+   '<div class="glur-home-section">ต้องตรวจสอบ</div><div class="card" style="padding:13px">'+(low.length?low.slice(0,6).map(x=>'<div class="item"><div><b>'+esc(x.name)+'</b><div class="small muted">เหลือ '+Number(x.quantity||0)+' '+esc(x.unit||'')+'</div></div><span class="pill warn">ใกล้หมด</span></div>').join(''):'<div class="empty">ไม่มีวัตถุดิบที่ต่ำกว่าระดับแจ้งเตือน</div>')+'</div>'+
+   '<div class="small muted" style="margin:12px 3px">แสดงยอดขายจากฐานข้อมูลออนไลน์ของร้าน · ไม่ใช้ข้อมูลตัวอย่าง</div>';
+ };
+ document.addEventListener('click',e=>{
+  const q=e.target.closest('[data-quick]');if(q){setPage(q.dataset.quick);return}
+  const m=e.target.closest('[data-more-page]');if(m)setPage(m.dataset.morePage);
+ });
+ // Keep the primary bottom bar limited to the five everyday destinations.
+ document.querySelectorAll('#nav button[data-page]').forEach(b=>{
+  if(!['dashboard','stock','sales','recipes','more'].includes(b.dataset.page))b.style.display='none';
+ });
+ const nav=document.getElementById('nav');
+ if(nav){nav.querySelectorAll('.nav-group').forEach(x=>x.style.display='none');}
+ const prevRender=render;
+ render=function(){if(page==='more'){more();return;}prevRender()};
 })();
 </script>
 
