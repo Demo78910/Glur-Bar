@@ -1447,155 +1447,90 @@ function glurRenderCustomCocktail(){
  };
  preview();
 }
+
+let glurQuickCart=window.glurQuickCart||{};
+window.glurQuickCart=glurQuickCart;
+let glurQuickEditing='';
 function renderGlurSales(){
-  const recipes=cloudRecipes.filter(r=>r.is_active!==false&&String(r.name||'').toLowerCase().includes(glurSalesSearch.toLowerCase()));
-  const negatives=cloudStock.filter(x=>num(x.quantity)<0);
-  const history=glurSales.filter(s=>!s.is_backdated).map(s=>{
-    const items=glurSaleItems.filter(i=>i.sale_id===s.id);
-    const name=s.recipe_name?`${esc(s.recipe_name)} × ${num(s.quantity_sold||1)}`:(items.length?items.map(i=>`${esc(i.recipe_name)} × ${num(i.quantity)}`).join(', '):'รายการขาย');
-    const ingredients=glurSaleIngredients.filter(i=>i.sale_id===s.id);
-    const adjustButton=glurCanAdjust()&&ingredients.length?`<button type="button" class="btn secondary smallbtn" data-glur-adjust="${s.id}" style="margin-top:9px">ปรับวัตถุดิบที่ใช้จริง</button>`:'';
-    const editor=glurEditingSaleId===s.id&&glurCanAdjust()?glurAdjustmentEditor(s,ingredients):'';
-    return `<div class="item"><div style="min-width:0"><div class="item-name">${name} ${String(s.note||"").startsWith("[ENT]")?"· ENT":""}</div><div class="small muted">${esc(glurSaleDate(s.sold_at||s.created_at))} · ต้นทุน ${money(s.total_cost)}</div>${Array.isArray(s.nonstock_snapshot)&&s.nonstock_snapshot.length?`<div class="small muted">ไม่ตัดสต๊อก: ${s.nonstock_snapshot.map(i=>esc(i.name)+' '+num(i.quantity_used)+' '+esc(i.unit)).join(' · ')}</div>`:''}${s.note?`<div class="small muted" style="white-space:pre-wrap">หมายเหตุ: ${esc(s.note)}</div>`:''}${adjustButton}${editor}</div><strong style="white-space:nowrap">${money(s.total_amount)}</strong></div>`;
-  }).join('');
-  shell('ขายเครื่องดื่ม · ออนไลน์',`
-    <div class="hint">บันทึกยอดขายและตัดสต๊อกผ่าน Supabase · Staff / Manager / Owner บันทึกขายและหมายเหตุได้ · หมายเหตุไม่เปลี่ยนปริมาณที่ตัดตามสูตร</div>
-    ${negatives.length?`<div class="card" style="border-color:#b94d41"><strong class="warn">⚠ สต๊อกติดลบ ${negatives.length} รายการ</strong>${negatives.map(x=>`<div class="tableline"><span>${esc(x.name)}</span><strong class="warn">${num(x.quantity)} ${esc(x.unit)}</strong></div>`).join('')}</div>`:''}
-    <div id="glurCustomCocktailMount"></div>
-    <div class="card">
-      <div class="section-title" style="margin-top:0">บันทึกการขาย</div>
-      ${recipeCloudError?`<div class="hint warn">โหลดสูตรไม่ได้: ${esc(recipeCloudError)}</div>`:''}
-      <form id="glurCloudSaleForm" class="stack">
-        <div class="field"><label>ค้นหาเมนู</label><input id="glurSaleSearch" value="${esc(glurSalesSearch)}"></div>
-        <div class="field"><label>เมนูเครื่องดื่ม</label><select name="recipe_id" required>
-          <option value="">— เลือกเมนู —</option>
-          ${recipes.map(r=>`<option value="${r.id}">${esc(r.name)} — ${money(r.selling_price)}</option>`).join('')}
-        </select></div>
-        <div class="formgrid">
-          <div class="field"><label>จำนวนแก้ว</label><input name="quantity" type="number" min="1" step="1" value="1" required></div>
-          <div class="field"><label>ยอดขายรวมโดยประมาณ</label><div id="glurSaleTotal" class="detail-value" style="font-size:19px;padding:8px 0">—</div></div>
-        </div>
-        <div class="field"><label>ประเภทการขาย</label><select name="sale_mode"><option value="normal">ขายปกติ</option>${glurCanAdjust()?`<option value="ent">ENT — ฟรี ฿0</option><option value="custom">ปรับราคาขาย</option>`:""}</select></div><div class="field" id="glurCustomPriceBox" style="display:none"><label>ราคาขายต่อแก้ว (บาท)</label><input name="custom_price" type="number" min="0" step="0.01" value="0"></div>
-        <div class="field"><label>หมายเหตุการขาย (ไม่บังคับ)</label><textarea name="note" rows="3" maxlength="2000"></textarea></div>
-        <div id="glurSalePreview" class="small muted"></div>
-        <button type="submit" class="btn full" ${glurSalesBusy||!cloudRecipes.some(r=>r.is_active!==false)?'disabled':''}>${glurSalesBusy?'กำลังบันทึก…':'ยืนยันขายและตัดสต๊อก'}</button>
-      </form>
-    </div>
-    <div class="card"><strong>สรุป ENT (จากประวัติล่าสุด)</strong><div class="metric">${glurSales.filter(s=>String(s.note||'').startsWith('[ENT]')&&!s.is_backdated).reduce((n,s)=>n+num(s.quantity_sold||1),0)} แก้ว</div><div class="small muted">ต้นทุน ${money(glurSales.filter(s=>String(s.note||'').startsWith('[ENT]')&&!s.is_backdated).reduce((n,s)=>n+num(s.total_cost),0))} · รายการล่าสุด ${glurSaleHistoryLimit} รายการ</div></div>
-    <div class="row between"><div class="section-title">ประวัติการขายล่าสุด</div><button class="btn secondary smallbtn" id="glurRefreshSales">↻ รีเฟรช</button></div>
-    ${glurSalesError?`<div class="hint warn">โหลดประวัติไม่ได้: ${esc(glurSalesError)}</div>`:''}
-    <div class="card">${!glurSalesReady&&!glurSalesError?'กำลังโหลดประวัติ…':history||empty('ยังไม่มีประวัติการขาย')}</div>
-    <div class="small muted">แสดง ${glurSaleHistoryLimit} รายการล่าสุด · ข้อมูลยอดขายจาก Supabase · หากไม่มีชื่อเมนูในประวัติ แสดงเฉพาะยอดรวมจากบิล</div>
-  `);
-  glurRenderCustomCocktail();
-  document.querySelectorAll('[data-glur-adjust]').forEach(btn=>btn.onclick=()=>{
-    glurEditingSaleId=glurEditingSaleId===btn.dataset.glurAdjust?null:btn.dataset.glurAdjust;
-    renderGlurSales();
-  });
-  document.querySelectorAll('[data-glur-adjust-form]').forEach(f=>{
-    const update=()=>{
-      const si=glurSaleIngredients.find(x=>x.sale_id===f.dataset.glurAdjustForm&&x.stock_id===f.elements.stock_id.value);
-      const st=cloudStock.find(x=>x.id===f.elements.stock_id.value);
-      const old=si?num(si.quantity_used):0;
-      f.elements.new_quantity.value=si?String(old):'';
-      f.querySelector('[data-glur-old]').textContent=si?`ตัดไปแล้ว ${old} ${st?.unit||''} · คงเหลือปัจจุบัน ${num(st?.quantity)} ${st?.unit||''}`:'ไม่มีข้อมูล';
-    };
-    f.elements.stock_id.onchange=update;update();
-    f.onsubmit=async e=>{
-      e.preventDefault();if(glurAdjustBusy)return;
-      const si=glurSaleIngredients.find(x=>x.sale_id===f.dataset.glurAdjustForm&&x.stock_id===f.elements.stock_id.value);
-      const newQ=Number(f.elements.new_quantity.value),reason=f.elements.reason.value.trim();
-      if(!si||!Number.isFinite(newQ)||newQ<0||!reason){toast('กรอกปริมาณที่ใช้จริงและเหตุผลให้ครบ');return}
-      if(newQ===num(si.quantity_used)){toast('ปริมาณใหม่เท่ากับเดิม');return}
-      if(!confirm(`ยืนยันแก้จาก ${si.quantity_used} เป็น ${newQ} และปรับสต๊อกส่วนต่าง?`))return;
-      glurAdjustBusy=true;const b=f.querySelector('[type=submit]');b.disabled=true;b.textContent='กำลังบันทึก…';
-      try{
-        const {error}=await glurSupabase.rpc('glur_adjust_sale_ingredient',{p_sale_id:si.sale_id,p_stock_id:si.stock_id,p_new_quantity:newQ,p_reason:reason});
-        if(error)throw error;
-        toast('ปรับปริมาณและบันทึกประวัติสำเร็จ');glurEditingSaleId=null;
-        await Promise.all([loadCloudStock(),loadGlurSales()]);
-      }catch(err){toast('แก้ไขไม่สำเร็จ: '+(err.message||err));b.disabled=false;b.textContent='ยืนยันปรับสต๊อก'}
-      finally{glurAdjustBusy=false}
-    };
-  });
-  const form=document.getElementById('glurCloudSaleForm');
-  const selector=form.elements.recipe_id;
-  const preview=()=>{
-    const r=cloudRecipes.find(x=>x.id===selector.value),qty=Number(form.elements.quantity.value);
-    document.getElementById('glurSaleTotal').textContent=r&&Number.isInteger(qty)&&qty>0?money((form.elements.sale_mode.value==='ent'?0:form.elements.sale_mode.value==='custom'?Number(form.elements.custom_price.value):num(r.selling_price))*qty):'—';
-    if(!r){document.getElementById('glurSalePreview').textContent='เลือกเมนูเพื่อดูวัตถุดิบที่จะตัด';return}
-    const ing=(r.ingredients||[]).map(i=>{
-      const st=cloudStock.find(x=>x.id===i.stock_id),needed=num(i.quantity)*qty;
-      const available=st?num(st.quantity):null;
-      const shortage=st?Math.max(0,needed-available):null;
-      return `${st?.name||'⚠ ไม่พบวัตถุดิบในสต๊อก'} · ใช้ ${needed} ${st?.unit||''}${st?` · เหลือ ${available} ${st.unit||''}`:''}${shortage>0?` · ⚠ ขาด ${Number(shortage.toFixed(3))} ${st.unit||''}`:''}`;
-    });
-    document.getElementById('glurSalePreview').textContent=ing.length?'ตัดตามสูตร: '+ing.join(' · '):'⚠ สูตรนี้ไม่มีรายการส่วนผสม';
-  };
-  selector.onchange=preview;form.elements.quantity.oninput=preview;form.elements.sale_mode.onchange=()=>{document.getElementById('glurCustomPriceBox').style.display=form.elements.sale_mode.value==='custom'?'':'none';preview()};form.elements.custom_price.oninput=preview;preview();
-  document.getElementById('glurSaleSearch').oninput=e=>{
-    const value=e.target.value,selected=selector.value;
-    glurSalesSearch=value;
-    const matching=cloudRecipes.filter(r=>r.is_active!==false&&String(r.name||'').toLowerCase().includes(value.toLowerCase()));
-    selector.innerHTML='<option value="">— เลือกเมนู —</option>'+matching.map(r=>`<option value="${r.id}">${esc(r.name)} — ${money(r.selling_price)}</option>`).join('');
-    if(matching.some(r=>r.id===selected))selector.value=selected;
-    preview();
-  };
-  document.getElementById('glurRefreshSales').onclick=async()=>{await Promise.all([loadGlurSales(),loadCloudStock(),loadCloudRecipes()]);if(page==='sales')renderGlurSales()};
-  form.onsubmit=async e=>{
-    e.preventDefault();if(glurSalesBusy)return;
-    const rid=selector.value,r=cloudRecipes.find(x=>x.id===rid);
-    const qty=Number(form.elements.quantity.value),note=String(form.elements.note.value||'').trim(),mode=form.elements.sale_mode.value,price=mode==='ent'?0:mode==='custom'?Number(form.elements.custom_price.value):num(r?.selling_price);
-    if(!r||r.is_active===false||!Number.isInteger(qty)||qty<=0){toast('เลือกเมนูที่เปิดใช้งานและจำนวนแก้วที่ถูกต้อง');return}
-    if(!Number.isFinite(price)||price<0||(mode!=='normal'&&!glurCanAdjust())){toast('ไม่มีสิทธิ์ปรับราคาหรือราคาไม่ถูกต้อง');return}
-    if(!(r.ingredients||[]).length){toast('สูตรนี้ยังไม่มีส่วนผสม');return}
-    const stockWarnings=(r.ingredients||[]).map(i=>{
-      const st=cloudStock.find(x=>x.id===i.stock_id);
-      if(!st)return 'ไม่พบวัตถุดิบในสต๊อก (รหัส '+i.stock_id+')';
-      const missing=num(i.quantity)*qty-num(st.quantity);
-      return missing>0?`${st.name}: ขาด ${Number(missing.toFixed(3))} ${st.unit||''}`:null;
-    }).filter(Boolean);
-    const warningText=stockWarnings.length?'\n\n⚠ ตรวจสอบสต๊อกก่อนขาย:\n'+stockWarnings.join('\n')+'\n\nการขายอาจทำให้สต๊อกติดลบ หรือถูกฐานข้อมูลปฏิเสธ':'';
-    if(!confirm(`ยืนยันขาย ${r.name} จำนวน ${qty} แก้ว\nยอด ${money(price*qty)}${mode==='ent'?' (ENT ฟรี)':''}${warningText}\n\nดำเนินการต่อ?`))return;
-    glurSalesBusy=true;
-    const button=form.querySelector('[type=submit]');button.disabled=true;button.textContent='กำลังบันทึก…';
-    try{
-      // Keep the same request ID after a network failure, preventing duplicate sales.
-      const pendingKey='glur_pending_sale_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown');
-      const fingerprint=JSON.stringify([rid,qty,note||'',mode,price]);
-      let pending;
-      try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch(_){pending=null}
-      if(!pending||pending.fingerprint!==fingerprint){
-        pending={fingerprint,key:crypto.randomUUID()};
-        sessionStorage.setItem(pendingKey,JSON.stringify(pending));
-      }
-      const {data:saleId,error}=await glurSupabase.rpc('glur_record_sale_priced',{
-        p_shop_id:GLUR_SHOP_ID,p_recipe_id:rid,p_quantity:qty,p_note:note||null,p_request_key:pending.key,p_mode:mode,p_unit_price:price
-      });
-      if(error)throw error;
-      sessionStorage.removeItem(pendingKey);
-      glurSalesBusy=false;
-      button.disabled=false;button.textContent='บันทึกสำเร็จ ✓';
-      toast('บันทึกการขายสำเร็จ · กำลังอัปเดตข้อมูล');
-      // Do not block completion on secondary reads: slow mobile connections can stall refresh.
-      Promise.allSettled([loadCloudStock(),loadGlurSales()]).then(()=>{
-        if(currentUser&&page==='sales')renderGlurSales();
-      });
-      if(currentUser&&page==='sales')renderGlurSales();
-    }catch(err){toast('ยังยืนยันผลขายไม่ได้: '+(err.message||err)+' · หากเน็ตหลุด ให้ลองกดรายการเดิมอีกครั้งก่อนสร้างรายการใหม่');button.disabled=false;button.textContent='ยืนยันขายและตัดสต๊อก'}
-    finally{
-      // Every completion path must unlock both the original and any re-rendered form.
-      glurSalesBusy=false;
-      const activeForm=document.getElementById('glurCloudSaleForm');
-      if(activeForm){
-        const activeButton=activeForm.querySelector('[type=submit]');
-        if(activeButton){activeButton.disabled=false;activeButton.textContent='ยืนยันขายและตัดสต๊อก'}
-      }
-      button.disabled=false;
-      if(button.textContent==='กำลังบันทึก…')button.textContent='ยืนยันขายและตัดสต๊อก';
-    }
-  };
+ const active=cloudRecipes.filter(r=>r.is_active!==false);
+ const shown=active.filter(r=>String(r.name||'').toLowerCase().includes(glurSalesSearch.toLowerCase()));
+ const cart=Object.entries(glurQuickCart).map(([id,qty])=>({id,qty,r:active.find(x=>x.id===id)})).filter(x=>x.r);
+ const totalQty=cart.reduce((n,x)=>n+x.qty,0);
+ const total=cart.reduce((n,x)=>n+num(x.r.selling_price)*x.qty,0);
+ const history=glurSales.filter(s=>!s.is_backdated).map(s=>{
+  const ingredients=glurSaleIngredients.filter(i=>i.sale_id===s.id);
+  const title=s.recipe_name?esc(s.recipe_name)+' × '+num(s.quantity_sold||1):glurSaleItems.filter(i=>i.sale_id===s.id).map(i=>esc(i.recipe_name)+' × '+num(i.quantity)).join(', ')||'รายการขาย';
+  const edit=glurCanAdjust()&&ingredients.length?'<button type="button" class="btn secondary smallbtn" data-glur-adjust="'+s.id+'" style="margin-top:8px">ปรับวัตถุดิบที่ใช้จริง</button>':'';
+  return '<div class="item"><div style="min-width:0"><div class="item-name">'+title+'</div><div class="small muted">'+esc(glurSaleDate(s.sold_at||s.created_at))+' · ต้นทุน '+money(s.total_cost)+'</div>'+(s.note?'<div class="small muted">หมายเหตุ: '+esc(s.note)+'</div>':'')+edit+(glurEditingSaleId===s.id&&glurCanAdjust()?glurAdjustmentEditor(s,ingredients):'')+'</div><strong>'+money(s.total_amount)+'</strong></div>';
+ }).join('');
+ const menuHtml=shown.map(r=>'<button type="button" class="glur-qmenu" data-qadd="'+r.id+'"><strong>'+esc(r.name)+'</strong><span>'+money(r.selling_price)+' / แก้ว</span><b>＋</b></button>').join('');
+ const cartHtml=cart.map(x=>'<div class="glur-qrow" data-qrow="'+x.id+'"><div class="glur-qinfo"><strong>'+esc(x.r.name)+'</strong><small>'+money(x.r.selling_price)+' / แก้ว · รวม '+money(num(x.r.selling_price)*x.qty)+'</small>'+(glurQuickEditing===x.id?'<div class="glur-qedit"><label>แก้จำนวนแก้ว</label><input type="number" min="0" step="1" inputmode="numeric" data-qinput="'+x.id+'" value="'+x.qty+'"><button type="button" class="btn secondary smallbtn" data-qsave="'+x.id+'">บันทึก</button><button type="button" class="btn danger smallbtn" data-qremove="'+x.id+'">ลบ</button></div>':'')+'</div><button type="button" class="glur-qstep" data-qminus="'+x.id+'">−</button><b>'+x.qty+'</b><button type="button" class="glur-qstep" data-qplus="'+x.id+'">＋</button><button type="button" class="btn secondary smallbtn" data-qedit="'+x.id+'">แก้ไข</button></div>').join('');
+ shell('ขายเครื่องดื่ม · ออนไลน์',
+ '<style>'+
+ '.glur-qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}'+
+ '.glur-qmenu{position:relative;text-align:left;display:flex;flex-direction:column;gap:9px;min-height:105px;padding:13px 45px 13px 13px;border:1px solid #e5d8ca;border-radius:15px;background:#fff;color:#493629}'+
+ '.glur-qmenu span,.glur-qinfo small{font-size:12px;color:#8b796b}'+
+ '.glur-qmenu b{position:absolute;right:10px;bottom:10px;border-radius:50%;background:#9b582f;color:white;width:32px;height:32px;text-align:center;line-height:32px;font-size:23px}'+
+ '.glur-qrow{display:flex;align-items:center;gap:7px;padding:12px 0;border-bottom:1px solid #eadfd5;touch-action:pan-y}'+
+ '.glur-qinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}'+
+ '.glur-qstep{border:1px solid #dfcfc0;border-radius:9px;background:#f8f1ea;color:#65452f;width:32px;height:34px;font-size:20px}'+
+ '.glur-qedit{background:#f8f1ea;border-radius:10px;padding:9px;margin-top:5px}'+
+ '@media(max-width:380px){.glur-qrow{gap:4px}.glur-qrow .smallbtn{padding:6px}}'+
+ '</style>'+
+ '<div class="hint">แตะเมนู 1 ครั้ง = เพิ่ม 1 แก้ว แตะซ้ำเพื่อเพิ่มจำนวนได้ · เลือกหลายเมนูแล้วกดยืนยันขายครั้งเดียว</div>'+
+ '<div id="glurCustomCocktailMount"></div>'+
+ '<div class="card"><div class="section-title" style="margin-top:0">เลือกเมนู</div><div class="field"><label>ค้นหาเมนู</label><input id="glurSaleSearch" value="'+esc(glurSalesSearch)+'" placeholder="ค้นหาชื่อเครื่องดื่ม"></div><div class="glur-qgrid">'+(menuHtml||'<div class="hint">ไม่พบเมนู</div>')+'</div></div>'+
+ '<div class="card"><div class="row between"><div class="section-title" style="margin:0">รายการที่เลือก</div><strong>'+totalQty+' แก้ว</strong></div><div class="small muted" style="margin:7px 0">ปัดรายการไปทางซ้ายหรือขวาเพื่อเปิดการแก้ไข หรือกดปุ่มแก้ไข</div><div id="glurQuickCart">'+(cartHtml||'<div class="hint">ยังไม่มีเมนู แตะเมนูด้านบนเพื่อเพิ่ม</div>')+'</div>'+
+ '<div class="tableline"><span>ยอดรวมประมาณ</span><strong>'+money(total)+'</strong></div>'+
+ '<div class="field"><label>ประเภทการขาย</label><select id="glurQuickMode"><option value="normal">ขายปกติ</option>'+(glurCanAdjust()?'<option value="ent">ENT — ฟรี ฿0</option><option value="custom">ปรับราคาขาย</option>':'')+'</select></div>'+
+ '<div class="field" id="glurQuickPriceBox" style="display:none"><label>ราคาขายต่อแก้ว (ใช้กับทุกรายการ)</label><input id="glurQuickPrice" type="number" min="0" step="0.01" value="0"></div>'+
+ '<div class="field"><label>หมายเหตุ (ไม่บังคับ)</label><textarea id="glurQuickNote" rows="2" maxlength="2000"></textarea></div>'+
+ '<button type="button" class="btn full" id="glurQuickSubmit" '+(!cart.length||glurSalesBusy?'disabled':'')+'>ยืนยันขายทั้งหมด '+totalQty+' แก้ว</button></div>'+
+ '<div class="card"><strong>สรุป ENT</strong><div class="metric">'+glurSales.filter(s=>String(s.note||'').startsWith('[ENT]')&&!s.is_backdated).reduce((n,s)=>n+num(s.quantity_sold||1),0)+' แก้ว</div></div>'+
+ '<div class="row between"><div class="section-title">ประวัติการขายล่าสุด</div><button class="btn secondary smallbtn" id="glurRefreshSales">↻ รีเฟรช</button></div>'+
+ (glurSalesError?'<div class="hint warn">'+esc(glurSalesError)+'</div>':'')+'<div class="card">'+(glurSalesReady?(history||empty('ยังไม่มีประวัติการขาย')):'กำลังโหลดประวัติ…')+'</div>');
+ glurRenderCustomCocktail();
+ const rerender=()=>renderGlurSales();
+ document.querySelectorAll('[data-qadd]').forEach(b=>b.onclick=()=>{const id=b.dataset.qadd;glurQuickCart[id]=(glurQuickCart[id]||0)+1;glurQuickEditing='';rerender()});
+ document.querySelectorAll('[data-qplus]').forEach(b=>b.onclick=()=>{const id=b.dataset.qplus;glurQuickCart[id]=(glurQuickCart[id]||0)+1;rerender()});
+ document.querySelectorAll('[data-qminus]').forEach(b=>b.onclick=()=>{const id=b.dataset.qminus;glurQuickCart[id]=Math.max(0,(glurQuickCart[id]||0)-1);if(!glurQuickCart[id])delete glurQuickCart[id];rerender()});
+ document.querySelectorAll('[data-qedit]').forEach(b=>b.onclick=()=>{glurQuickEditing=b.dataset.qedit;rerender()});
+ document.querySelectorAll('[data-qsave]').forEach(b=>b.onclick=()=>{const id=b.dataset.qsave,q=Number(document.querySelector('[data-qinput="'+id+'"]').value);if(!Number.isInteger(q)||q<0){toast('จำนวนต้องเป็นเลขเต็มตั้งแต่ 0 ขึ้นไป');return}if(q===0)delete glurQuickCart[id];else glurQuickCart[id]=q;glurQuickEditing='';rerender()});
+ document.querySelectorAll('[data-qremove]').forEach(b=>b.onclick=()=>{delete glurQuickCart[b.dataset.qremove];glurQuickEditing='';rerender()});
+ document.querySelectorAll('[data-qrow]').forEach(row=>{let x=0,y=0;row.addEventListener('touchstart',e=>{x=e.changedTouches[0].clientX;y=e.changedTouches[0].clientY},{passive:true});row.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){glurQuickEditing=row.dataset.qrow;rerender()}},{passive:true})});
+ document.getElementById('glurSaleSearch').oninput=e=>{glurSalesSearch=e.target.value;const pos=e.target.selectionStart;renderGlurSales();const el=document.getElementById('glurSaleSearch');el.focus();el.setSelectionRange(pos,pos)};
+ document.getElementById('glurQuickMode').onchange=e=>{document.getElementById('glurQuickPriceBox').style.display=e.target.value==='custom'?'':'none'};
+ document.getElementById('glurRefreshSales').onclick=async()=>{await Promise.all([loadGlurSales(),loadCloudStock(),loadCloudRecipes()]);if(page==='sales')renderGlurSales()};
+ document.querySelectorAll('[data-glur-adjust]').forEach(b=>b.onclick=()=>{glurEditingSaleId=glurEditingSaleId===b.dataset.glurAdjust?null:b.dataset.glurAdjust;renderGlurSales()});
+ document.querySelectorAll('[data-glur-adjust-form]').forEach(f=>{const update=()=>{const si=glurSaleIngredients.find(x=>x.sale_id===f.dataset.glurAdjustForm&&x.stock_id===f.elements.stock_id.value),st=cloudStock.find(x=>x.id===f.elements.stock_id.value);f.elements.new_quantity.value=si?String(num(si.quantity_used)):'';f.querySelector('[data-glur-old]').textContent=si?'ตัดไปแล้ว '+num(si.quantity_used)+' '+(st?.unit||'')+' · คงเหลือ '+num(st?.quantity)+' '+(st?.unit||''):'ไม่มีข้อมูล'};f.elements.stock_id.onchange=update;update();f.onsubmit=async e=>{e.preventDefault();if(glurAdjustBusy)return;const si=glurSaleIngredients.find(x=>x.sale_id===f.dataset.glurAdjustForm&&x.stock_id===f.elements.stock_id.value),q=Number(f.elements.new_quantity.value),reason=f.elements.reason.value.trim();if(!si||!Number.isFinite(q)||q<0||!reason){toast('กรอกปริมาณจริงและเหตุผลให้ครบ');return}if(q===num(si.quantity_used)){toast('ปริมาณเท่าเดิม');return}if(!confirm('ยืนยันแก้ปริมาณที่ใช้จริงและปรับสต๊อกส่วนต่าง?'))return;glurAdjustBusy=true;try{const {error}=await glurSupabase.rpc('glur_adjust_sale_ingredient',{p_sale_id:si.sale_id,p_stock_id:si.stock_id,p_new_quantity:q,p_reason:reason});if(error)throw error;glurEditingSaleId=null;toast('แก้ไขสำเร็จ');await Promise.all([loadCloudStock(),loadGlurSales()])}catch(err){toast('แก้ไขไม่สำเร็จ: '+(err.message||err))}finally{glurAdjustBusy=false}}});
+ document.getElementById('glurQuickSubmit').onclick=async()=>{
+  if(glurSalesBusy)return;
+  const rows=Object.entries(glurQuickCart).map(([id,qty])=>({id,qty,r:active.find(x=>x.id===id)})).filter(x=>x.r&&x.qty>0);
+  if(!rows.length){toast('เลือกเมนูอย่างน้อย 1 รายการ');return}
+  const mode=document.getElementById('glurQuickMode').value,override=Number(document.getElementById('glurQuickPrice')?.value||0),note=document.getElementById('glurQuickNote').value.trim();
+  if(mode!=='normal'&&!glurCanAdjust()){toast('ไม่มีสิทธิ์');return}
+  if(mode==='custom'&&(!Number.isFinite(override)||override<0)){toast('ราคาขายไม่ถูกต้อง');return}
+  for(const x of rows)if(!(x.r.ingredients||[]).length){toast('สูตร '+x.r.name+' ยังไม่มีส่วนผสม');return}
+  const sum=rows.reduce((n,x)=>n+(mode==='ent'?0:mode==='custom'?override:num(x.r.selling_price))*x.qty,0);
+  const desc=rows.map(x=>x.r.name+' × '+x.qty).join('\n');
+  if(!confirm('ยืนยันขายทั้งหมด\n'+desc+'\nรวม '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว\nยอด '+money(sum)+'\nตัดสต๊อกตามสูตร?'))return;
+  glurSalesBusy=true;document.getElementById('glurQuickSubmit').disabled=true;let done=0;
+  try{
+   for(const x of rows){
+    const price=mode==='ent'?0:mode==='custom'?override:num(x.r.selling_price);
+    const key='glur_quick_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown')+'_'+x.id;
+    const fp=JSON.stringify([x.id,x.qty,note,mode,price]);let pending;try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch(_){pending=null}
+    if(!pending||pending.fingerprint!==fp){pending={fingerprint:fp,key:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(pending))}
+    const {error}=await glurSupabase.rpc('glur_record_sale_priced',{p_shop_id:GLUR_SHOP_ID,p_recipe_id:x.id,p_quantity:x.qty,p_note:note||null,p_request_key:pending.key,p_mode:mode,p_unit_price:price});
+    if(error)throw new Error(x.r.name+': '+error.message);
+    sessionStorage.removeItem(key);done++;
+   }
+   glurQuickCart={};window.glurQuickCart=glurQuickCart;glurQuickEditing='';toast('บันทึกสำเร็จ '+done+' เมนู · '+rows.reduce((n,x)=>n+x.qty,0)+' แก้ว');
+  }catch(err){toast('บันทึกแล้ว '+done+'/'+rows.length+' เมนู · รายการที่เหลือยังคงอยู่: '+(err.message||err))}
+  finally{glurSalesBusy=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(currentUser&&page==='sales')renderGlurSales()}
+ };
 }
+
 function glurAdjustmentEditor(s,ingredients){
   if(!ingredients.length)return '<div class="hint">รายการนี้ไม่มีข้อมูลวัตถุดิบสำหรับปรับย้อนหลัง</div>';
   const audit=glurAdjustments.filter(a=>a.sale_id===s.id).slice(0,10);
