@@ -1772,14 +1772,15 @@ function glurFinanceNote(){return glurFinanceError?`<div class="hint warn">โ�
  !glurFinanceReady?'<div class="hint">กำลังโหลดข้อมูลยอดขายออนไลน์…</div>':
  '<div class="hint">ยอดขายและต้นทุนมาจาก Supabase · ค่าใช้จ่ายอื่นยังมาจากเบราว์เซอร์เครื่องนี้ จึงไม่ใช่กำไรสุทธิรวมทุกเครื่อง</div>'}
 function renderDashboard(){
- const m=monthNow(),v=glurFinanceStats(m),low=cloudStock.filter(s=>num(s.quantity)<=num(s.min_quantity));
- const summary=`<div class="dashboard-head"><div><div class="dashboard-eyebrow">ภาพรวมการดำเนินงาน · ${esc(m)}</div></div><button class="btn secondary smallbtn" id="financeRefresh">↻ รีเฟรชข้อมูล</button></div>`;
- const kpis=`<div class="dashboard-stats">${metric('ยอดขายเดือนนี้',glurFinanceReady?money(v.revenue):'—')}${metric('ต้นทุนเครื่องดื่ม',glurFinanceReady?money(v.cost):'—')}${metric('กำไรขั้นต้น',glurFinanceReady?money(v.revenue-v.cost):'—')}${metric('จำนวนแก้วที่ขาย',glurFinanceReady?v.qty.toLocaleString('th-TH')+' แก้ว':'—')}${metric('เสิร์ฟฟรี ENT',glurFinanceReady?v.freeQty.toLocaleString('th-TH')+' แก้ว':'—')}</div>`;
- const lowStock=low.length?low.slice(0,7).map(s=>`<div class="item"><div class="item-name">${esc(s.name)}</div><strong class="warn">${num(s.quantity)} ${esc(s.unit)}</strong></div>`).join(''):`<div class="empty">✓ ไม่มีวัตถุดิบที่ต่ำกว่าระดับแจ้งเตือน</div>`;
- const main=`<div class="dashboard-main"><section class="dashboard-panel"><h3>สต็อกที่ต้องดูแล</h3><div class="panel-sub">วัตถุดิบที่เหลือน้อยหรือถึงระดับแจ้งเตือน · ${low.length} รายการ</div>${lowStock}${low.length>7?`<div class="small muted">และอีก ${low.length-7} รายการ</div>`:''}<div style="margin-top:14px"><button class="btn secondary smallbtn" onclick="setPage('stock')">ดูสต็อกทั้งหมด →</button></div></section><section class="dashboard-panel"><h3>เริ่มทำงาน</h3><div class="panel-sub">เข้าถึงงานที่ใช้บ่อยได้ในคลิกเดียว</div><div class="dashboard-quick"><button class="btn secondary" onclick="setPage('sales')">บันทึกการขาย</button><button class="btn secondary" onclick="setPage('receiving')">รับสินค้า</button><button class="btn secondary" onclick="setPage('recipes')">จัดการสูตร</button><button class="btn secondary" onclick="setPage('reports')">ดูรายงาน</button></div></section></div>`;
- const notice=glurFinanceError?`<div class="dashboard-notice">โหลดข้อมูลยอดขายไม่สำเร็จ: ${esc(glurFinanceError)}</div>`:!glurFinanceReady?`<div class="dashboard-notice">กำลังโหลดข้อมูลยอดขายจาก Supabase…</div>`:`<div class="dashboard-notice">ยอดขายและต้นทุนมาจาก Supabase · กำไรที่แสดงเป็นกำไรขั้นต้น ยังไม่หักค่าใช้จ่ายอื่น</div>`;
- shell('ภาพรวมร้าน',summary+kpis+main+notice);
- document.getElementById('financeRefresh').onclick=glurLoadFinance;
+ const d=glurDashboardDaily,s=d?.summary||{},low=cloudStock.filter(x=>num(x.quantity)<=num(x.min_quantity));
+ const moneySafe=v=>money(Number(v)||0),top=(d?.menus||[]).slice().sort((x,y)=>Number(y.qty)-Number(x.qty)).slice(0,5);
+ const header='<div class="dashboard-head"><div><div class="dashboard-eyebrow">สรุปวันทำการ · '+esc(glurThaiBusinessToday())+'</div></div><button class="btn secondary smallbtn" id="glurDashboardRefresh">↻ รีเฟรช</button></div>';
+ const kpis='<div class="dashboard-stats">'+metric('ยอดขายวันนี้',d?moneySafe(s.revenue):'—')+metric('ต้นทุนขายวันนี้',d?moneySafe(s.cogs):'—')+metric('กำไรขั้นต้น',d?moneySafe(Number(s.revenue)-Number(s.cogs)):'—')+metric('ค่าใช้จ่ายที่บันทึก',d?moneySafe(s.expenses):'—')+metric('กำไรหลังค่าใช้จ่าย',d?moneySafe(Number(s.revenue)-Number(s.cogs)-Number(s.expenses)):'—')+metric('จำนวนแก้ว',d?String(s.qty||0)+' แก้ว':'—')+'</div>';
+ const lowHtml=low.length?low.slice(0,8).map(x=>'<div class="item"><div><div class="item-name">'+esc(x.name)+'</div><div class="small muted">แจ้งเตือนเมื่อเหลือ '+num(x.min_quantity)+' '+esc(x.unit)+'</div></div><strong class="warn">'+num(x.quantity)+' '+esc(x.unit)+'</strong></div>').join(''):'<div class="empty">ไม่มีวัตถุดิบต่ำกว่าระดับแจ้งเตือน</div>';
+ const topHtml=top.length?top.map(x=>'<div class="tableline"><span>'+esc(x.name)+'</span><strong>'+num(x.qty)+' แก้ว · '+moneySafe(x.revenue)+'</strong></div>').join(''):'<div class="empty">ยังไม่มีรายการขายในวันทำการนี้</div>';
+ const notice=glurDashboardError?'<div class="hint warn">โหลดข้อมูล Dashboard ไม่สำเร็จ: '+esc(glurDashboardError)+'</div>':!d?'<div class="hint">กำลังโหลดข้อมูลวันนี้จาก Supabase…</div>':'<div class="hint">ตัวเลขมาจาก Supabase ตามวันทำการ 03:00–02:59 เวลาไทย · กำไรหลังค่าใช้จ่ายหักเฉพาะค่าใช้จ่ายที่บันทึกในระบบ</div>';
+ shell('ภาพรวมร้าน',header+kpis+'<div class="dashboard-main"><section class="dashboard-panel"><h3>สต๊อกที่ต้องดูแล · '+low.length+' รายการ</h3>'+lowHtml+'<button class="btn secondary smallbtn" style="margin-top:12px" onclick="setPage(\'stock\')">ดูสต๊อกทั้งหมด →</button></section><section class="dashboard-panel"><h3>เมนูขายดีวันนี้</h3>'+topHtml+'</section><section class="dashboard-panel"><h3>ทางลัด</h3><div class="dashboard-quick"><button class="btn secondary" onclick="setPage(\'sales\')">บันทึกการขาย</button><button class="btn secondary" onclick="setPage(\'receiving\')">รับสินค้า</button><button class="btn secondary" onclick="setPage(\'recipes\')">จัดการสูตร</button><button class="btn secondary" onclick="setPage(\'profit\')">วิเคราะห์กำไร</button><button class="btn secondary" onclick="setPage(\'closing\')">ปิดยอด</button></div></section></div>'+notice);
+ document.getElementById('glurDashboardRefresh').onclick=glurLoadDashboardData;
 }
 function renderReports(){
  const m=window.glurReportMonth||monthNow();
@@ -3766,6 +3767,26 @@ if(typeof renderStock==='function'){
  const prevRender=render;
  render=function(){if(page==='more'){more();return;}prevRender()};
 })();
+
+// Cloud-first daily dashboard: sales, COGS and recorded expenses from the same reporting RPC.
+let glurDashboardDaily=null,glurDashboardError='',glurDashboardBusy=false;
+async function glurLoadDashboardData(){
+ if(!currentUser||glurDashboardBusy)return;
+ glurDashboardBusy=true;glurDashboardError='';
+ const shop=GLUR_SHOP_ID,day=glurThaiBusinessToday();
+ try{
+  const {data,error}=await glurSupabase.rpc('glur_profit_report',{p_shop_id:shop,p_from:day,p_to:day});
+  if(error)throw error;
+  if(shop!==GLUR_SHOP_ID)throw Error('โหมดร้านเปลี่ยนระหว่างโหลดข้อมูล');
+  glurDashboardDaily=data;
+ }catch(e){glurDashboardError=e.message||String(e);glurDashboardDaily=null}
+ finally{glurDashboardBusy=false;if(currentUser&&page==='dashboard')renderDashboard()}
+}
+const glurDashboardPriorSetPage=setPage;
+setPage=function(p){glurDashboardPriorSetPage(p);if(p==='dashboard')glurLoadDashboardData()};
+const glurDashboardPriorShowAuthenticated=showAuthenticated;
+showAuthenticated=function(user){glurDashboardPriorShowAuthenticated(user);glurLoadDashboardData()};
+
 </script>
 
 <style id="glur-warm-minimal-palette-v1">
