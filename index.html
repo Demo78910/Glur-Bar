@@ -2500,31 +2500,32 @@ async function glurTestFinanceExport(kind){
   const dayMap=new Map();for(const c of cs){const v=dayMap.get(c.business_date)||{revenue:0,drinks:0};v.revenue+=Number(c.revenue||0);v.drinks+=Number(c.drinks_sold||0);dayMap.set(c.business_date,v)}
   const dayRows=Array.from(dayMap.entries()).sort((a,b)=>a[0].localeCompare(b[0]));
   const cats=Array.from(new Set(latestStock.map(x=>glurFinStockCategory(x.stock_name))));
-  const rowH=39,base=490,chartH=270;
+  const rowH=44,base=490,chartH=270;
   const menuStart=base+chartH+70,dayStart=menuStart+70+menuRows.length*rowH,stockStart=dayStart+70+dayRows.length*rowH;
   const height=stockStart+95+(latestStock.length+cats.length*2)*rowH+110+180+usedNonstock.length*rowH;
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=height;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#171717';ctx.fillRect(0,0,1080,height);
   const fmt=n=>Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const heading=(str,y)=>{ctx.fillStyle='#ff913d';ctx.font='bold 30px sans-serif';ctx.fillText(str,50,y)};
-  ctx.fillStyle='#ff913d';ctx.font='bold 52px sans-serif';ctx.fillText('GLUR BAR · '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),50,82);
-  ctx.fillStyle='#fff';ctx.font='bold 31px sans-serif';ctx.fillText('รายงานยอดขายย้อนหลัง '+from+' ถึง '+to,50,137);
-  ctx.fillStyle='#bbb';ctx.font='22px sans-serif';ctx.fillText(dayRows.length+' วัน · '+cs.length+' รอบปิดยอด · ข้อมูลทดลอง',50,178);
+  const heading=(str,y)=>{ctx.save();ctx.beginPath();ctx.rect(50,y-34,980,42);ctx.clip();ctx.fillStyle='#ff913d';ctx.font='bold 28px sans-serif';ctx.fillText(str,50,y,970);ctx.restore()};
+  const fitLine=(value,x,y,maxWidth,fontSize=22,minSize=15,align='left',color='#fff',bold=false)=>{ctx.save();let size=fontSize;ctx.font=(bold?'bold ':'')+size+'px sans-serif';while(size>minSize&&ctx.measureText(String(value)).width>maxWidth){size--;ctx.font=(bold?'bold ':'')+size+'px sans-serif'}ctx.fillStyle=color;ctx.textAlign=align;ctx.beginPath();ctx.rect(42,y-30,996,42);ctx.clip();ctx.fillText(String(value),x,y,maxWidth);ctx.restore()};
+  ctx.fillStyle='#ff913d';ctx.font='bold 52px sans-serif';fitLine('GLUR BAR · '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),50,82,970,48,30,'left','#ff913d',true);
+  ctx.fillStyle='#fff';ctx.font='bold 31px sans-serif';fitLine('รายงานยอดขายย้อนหลัง '+from+' ถึง '+to,50,137,970,30,22,'left','#fff',true);
+  ctx.fillStyle='#bbb';ctx.font='22px sans-serif';fitLine(dayRows.length+' วัน · '+cs.length+' รอบปิดยอด · '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'ข้อมูลทดลอง':'ข้อมูลร้านจริง'),50,178,970,21,16,'left','#bbb');
   ctx.fillStyle='#252525';ctx.fillRect(42,205,996,225);
   const total=k=>cs.reduce((n,c)=>n+Number(c[k]||0),0);
   const metrics=[['ยอดขาย','฿'+fmt(total('revenue'))],['จำนวนแก้ว',total('drinks_sold')+' แก้ว'],['ต้นทุนขาย','฿'+fmt(total('cogs'))],['ค่าใช้จ่าย','฿'+fmt(total('expenses'))],['กำไรหลังค่าใช้จ่าย','฿'+fmt(total('profit_after_expenses'))]];
-  metrics.forEach(([label,value],i)=>{const x=62+(i%2)*500,y=250+Math.floor(i/2)*66;ctx.fillStyle='#aaa';ctx.font='21px sans-serif';ctx.fillText(label,x,y);ctx.fillStyle=i===4?'#ff913d':'#fff';ctx.font='bold 26px sans-serif';ctx.fillText(value,x+215,y)});
+  metrics.forEach(([label,value],i)=>{const x=62+(i%2)*500,y=250+Math.floor(i/2)*66;ctx.fillStyle='#aaa';ctx.font='21px sans-serif';fitLine(label,x,y,195,21,16,'left','#aaa');ctx.fillStyle=i===4?'#ff913d':'#fff';ctx.font='bold 26px sans-serif';ctx.fillText(value,x+215,y)});
   heading('กราฟยอดขายรายวัน',base);
   const max=Math.max(1,...dayRows.map(x=>x[1].revenue)),plotTop=base+40,plotBottom=base+chartH-25,barW=Math.min(23,900/Math.max(1,dayRows.length)-5);
   dayRows.forEach(([date,v],i)=>{const x=65+i*(950/dayRows.length),h=v.revenue/max*(plotBottom-plotTop);ctx.fillStyle='#ff913d';ctx.fillRect(x,plotBottom-h,barW,h);if(i%Math.max(1,Math.ceil(dayRows.length/8))===0){ctx.fillStyle='#aaa';ctx.font='15px sans-serif';ctx.fillText(date.slice(5),x,plotBottom+24)}});
   heading('เมนูขายดี · ทุกรายการ',menuStart);let y=menuStart+50;
-  for(const [name,v] of menuRows){ctx.fillStyle='#fff';ctx.font='22px sans-serif';ctx.fillText(name,55,y,650);ctx.textAlign='right';ctx.fillText(v.qty+' แก้ว / ฿'+fmt(v.revenue),1020,y);ctx.textAlign='left';y+=rowH}
+  for(const [name,v] of menuRows){ctx.fillStyle='#fff';ctx.font='22px sans-serif';fitLine(name,55,y,620,21,15,'left','#fff');fitLine(v.qty+' แก้ว / ฿'+fmt(v.revenue),1020,y,340,21,15,'right','#fff',true);y+=rowH}
   heading('ยอดขายรายวัน ('+dayRows.length+' วัน)',dayStart);y=dayStart+50;
-  dayRows.forEach(([date,v],i)=>{if(i%2===0){ctx.fillStyle='#242424';ctx.fillRect(42,y-28,996,rowH)}ctx.fillStyle='#fff';ctx.font='21px sans-serif';ctx.fillText(date,55,y);ctx.textAlign='right';ctx.fillText(v.drinks+' แก้ว / ฿'+fmt(v.revenue),1020,y);ctx.textAlign='left';y+=rowH});
+  dayRows.forEach(([date,v],i)=>{if(i%2===0){ctx.fillStyle='#242424';ctx.fillRect(42,y-28,996,rowH)}ctx.fillStyle='#fff';ctx.font='21px sans-serif';fitLine(date,55,y,260,21,17,'left','#fff');fitLine(v.drinks+' แก้ว / ฿'+fmt(v.revenue),1020,y,650,21,15,'right','#fff',true);y+=rowH});
   heading('สต๊อกวันสุดท้าย '+lastClosing.business_date+' ('+latestStock.length+' รายการ)',stockStart);y=stockStart+52;let previous='';
-  latestStock.forEach((x,i)=>{const cat=glurFinStockCategory(x.stock_name);if(cat!==previous){if(previous)y+=rowH;previous=cat;ctx.fillStyle='#ff913d';ctx.font='bold 24px sans-serif';ctx.fillText('หมวด '+cat,55,y);y+=rowH}
+  latestStock.forEach((x,i)=>{const cat=glurFinStockCategory(x.stock_name);if(cat!==previous){if(previous)y+=rowH;previous=cat;ctx.fillStyle='#ff913d';ctx.font='bold 24px sans-serif';fitLine('หมวด '+cat,55,y,920,23,17,'left','#ff913d',true);y+=rowH}
    if(i%2===0){ctx.fillStyle='#242424';ctx.fillRect(42,y-28,996,rowH)}
-   ctx.fillStyle='#fff';ctx.font='21px sans-serif';ctx.fillText((i+1)+'. '+x.stock_name,55,y,730);ctx.textAlign='right';ctx.fillText(glurFinQuantityLabel(x),1020,y);ctx.textAlign='left';y+=rowH});
+   ctx.fillStyle='#fff';ctx.font='21px sans-serif';fitLine((i+1)+'. '+x.stock_name,55,y,690,21,15,'left','#fff');fitLine(glurFinQuantityLabel(x),1020,y,300,20,14,'right','#fff',true);y+=rowH});
   y=glurFinDrawNonstock(ctx,usedNonstock,y,rowH);
   ctx.fillStyle='#aaa';ctx.font='19px sans-serif';ctx.fillText('ข้อมูลสต๊อกจาก Snapshot ที่บันทึกไว้ · โหมด '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),50,height-45);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('สร้างภาพรายเดือนไม่สำเร็จ');
