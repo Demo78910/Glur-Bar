@@ -3141,10 +3141,48 @@ function glurMonthlyExportExcel(){
  });
  XLSX.writeFile(wb,'GLUR_Monthly_Report_'+(d.month||glurMonthlySelected)+'.xlsx');
 }
+
+async function glurMonthlyExportPNG(){
+ const d=glurMonthlyData;if(!d)throw Error('กรุณาโหลดข้อมูลรายเดือนก่อน');
+ const month=d.month||glurMonthlySelected||'';
+ const summary=d.summary||{},menus=d.menus||[],ings=d.ingredients||[];
+ const fmt=(v,dp=2)=>Number(v||0).toLocaleString('th-TH',{minimumFractionDigits:dp,maximumFractionDigits:dp});
+ const qty=(v)=>Number(v||0).toLocaleString('th-TH',{maximumFractionDigits:3});
+ const titleMonth=(()=>{const [y,m]=month.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('th-TH',{month:'long',year:'numeric'});})();
+ const width=1200,pad=64,lineH=48,menuRows=Math.max(1,menus.length),ingRows=Math.max(1,ings.length);
+ const height=610+menuRows*lineH+150+ingRows*lineH+170;
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const c=canvas.getContext('2d');
+ c.fillStyle='#f7f3ef';c.fillRect(0,0,width,height);
+ c.fillStyle='#4a2818';c.fillRect(0,0,width,178);
+ c.fillStyle='#f3b47d';c.font='bold 32px sans-serif';c.fillText('GLUR BAR',pad,58);
+ c.fillStyle='#ffffff';c.font='bold 46px sans-serif';c.fillText('สรุปผลประกอบการรายเดือน',pad,119);
+ c.fillStyle='#f4d9c6';c.font='26px sans-serif';c.fillText(titleMonth+'  ·  '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),pad,158);
+ const cards=[['ยอดขาย','฿'+fmt(summary.revenue)],['จำนวนแก้ว',qty(summary.drinks)+' แก้ว'],['รายการขาย',qty(summary.transactions)+' รายการ'],['ต้นทุนขาย','฿'+fmt(summary.cogs)],['กำไรขั้นต้น','฿'+fmt(Number(summary.revenue||0)-Number(summary.cogs||0))],['ค่าใช้จ่าย','฿'+fmt(summary.expenses)],['กำไรหลังหักค่าใช้จ่าย','฿'+fmt(Number(summary.revenue||0)-Number(summary.cogs||0)-Number(summary.expenses||0))]];
+ let y=215;const gap=16,cardW=(width-pad*2-gap*2)/3,cardH=104;
+ cards.forEach((v,i)=>{const col=i%3,row=Math.floor(i/3),x=pad+col*(cardW+gap),yy=y+row*(cardH+gap);c.fillStyle='#ffffff';c.beginPath();c.roundRect(x,yy,cardW,cardH,18);c.fill();c.fillStyle='#8b7668';c.font='22px sans-serif';c.fillText(v[0],x+20,yy+36);c.fillStyle='#a9572f';c.font='bold 30px sans-serif';c.fillText(v[1],x+20,yy+78)});
+ y+=2*(cardH+gap)+28;
+ const section=(label,sub)=>{c.fillStyle='#a9572f';c.font='bold 31px sans-serif';c.fillText(label,pad,y);y+=38;c.fillStyle='#806a5b';c.font='19px sans-serif';c.fillText(sub,pad,y);y+=30};
+ const row=(left,right,idx)=>{if(idx%2===0){c.fillStyle='#fff';c.fillRect(pad,y-31,width-pad*2,42)}c.fillStyle='#35271f';c.font='22px sans-serif';c.fillText(left,pad+14,y,720);c.textAlign='right';c.font='bold 22px sans-serif';c.fillText(right,width-pad-14,y);c.textAlign='left';y+=lineH};
+ section('เมนูที่ขายในเดือนนี้','เรียงตามจำนวนแก้ว · จำนวนแก้วและยอดขายตามรายการขายจริง');
+ if(!menus.length)row('ไม่มีรายการขายในเดือนนี้','—',0);
+ else menus.forEach((x,i)=>row((i+1)+'. '+(x.menu_name||'ไม่ระบุชื่อเมนู'),qty(x.drinks)+' แก้ว  ·  ฿'+fmt(x.revenue),i));
+ y+=34;section('วัตถุดิบที่ใช้จากการขาย','อ้างอิง glur_sale_ingredients ณ เวลาขาย · ไม่รวมการใช้ Pre-batch');
+ if(!ings.length)row('ไม่มีข้อมูลการใช้วัตถุดิบจากการขาย','—',0);
+ else ings.forEach((x,i)=>row((i+1)+'. '+(x.stock_name||'ไม่ระบุวัตถุดิบ'),qty(x.used_quantity)+' '+(x.unit||''),i));
+ y+=30;c.fillStyle='#f3e6da';c.fillRect(pad,y,width-pad*2,82);c.fillStyle='#795a45';c.font='18px sans-serif';
+ c.fillText('หมายเหตุ: กำไรหลังหักค่าใช้จ่ายคำนวณจากรายการที่บันทึกในระบบเท่านั้น',pad+18,y+32);
+ c.fillText('ยอดสต็อกคงเหลือเป็นยอดปัจจุบัน ไม่ใช่ยอดสิ้นเดือนย้อนหลัง · '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'ข้อมูลทดสอบ':'ข้อมูลใช้งานจริง'),pad+18,y+60);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+ const delivery=await glurDeliverPng(blob,'GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_Monthly_'+month+'.png','GLUR BAR · สรุปรายเดือน');
+ if(delivery==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือ บันทึกรูปภาพ');
+ else if(delivery==='downloaded')toast('ดาวน์โหลดภาพสรุปรายเดือนแล้ว');
+}
+
 function renderReports(){
  if(!glurCanAdjust()){shell('รายงานรายเดือน','<div class="hint warn">เฉพาะ Owner / Manager เท่านั้น</div>');return}
  const m=glurMonthlySelected||glurThaiBusinessToday().slice(0,7);
- shell('สรุปรายงานประจำเดือน',`<div class="card"><div class="field"><label>เลือกเดือน (วันบัญชีไทยเริ่ม 03:00 น.)</label><input type="month" id="reportMonth" value="${esc(m)}"></div><button class="btn secondary full" style="margin-top:10px" id="monthlyRefresh">↻ โหลดข้อมูล</button></div><div class="card"><strong>Snapshot สต๊อกรายเดือน</strong><div class="small muted">บันทึกยอด ณ เวลากด (เดือนปฏิทินไทย) ไม่ใช่ยอดต้นเดือนหรือยอดปิดเดือน · เดือนละ 1 ครั้ง · ไม่เปลี่ยนสต๊อก</div><div class="small">${glurMonthlyData?.snapshot_at?'บันทึกแล้ว: '+esc(new Date(glurMonthlyData.snapshot_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})):'ยังไม่มี Snapshot ของเดือนนี้'}</div><button class="btn secondary full" id="monthlyCapture" style="margin-top:10px" ${m!==glurThaiCalendarMonth()||glurMonthlyBusy||glurMonthlyData?.snapshot_at?'disabled':''}>บันทึก Snapshot เดือนปัจจุบัน</button></div><div id="monthlyBody">${glurMonthlyBusy?'<div class="hint">กำลังโหลดรายงาน…</div>':glurMonthlyError?`<div class="hint warn">${esc(glurMonthlyError)}</div>`:glurMonthlyData?glurMonthlyTables(glurMonthlyData):'<div class="hint">เลือกเดือนแล้วกดโหลดรายงาน</div>'}</div>${glurMonthlyData?'<div class="card"><button class="btn full" id="monthlyMobile">📱 เปิดรายงานมือถือ · แบบกระชับ</button><button class="btn secondary full" style="margin-top:10px" id="monthlyExcel">ดาวน์โหลด Excel (.xlsx) · ตารางสำหรับคอมพิวเตอร์</button><button class="btn secondary full" style="margin-top:10px" id="monthlyCSV">ดาวน์โหลด CSV ตารางมาตรฐาน (สำหรับกรองข้อมูล)</button></div>':''}<div class="hint">ยอดใช้วัตถุดิบอ้างอิง glur_sale_ingredients ณ เวลาขาย · ไม่รวม Prebatch ในหมวดนี้ · กำไรหลังหักเฉพาะค่าใช้จ่ายที่บันทึก · การปิดยอดหลายรอบไม่ทำให้ยอดขายถูกนับซ้ำ</div>`);
+ shell('สรุปรายงานประจำเดือน',`<div class="card"><div class="field"><label>เลือกเดือน (วันบัญชีไทยเริ่ม 03:00 น.)</label><input type="month" id="reportMonth" value="${esc(m)}"></div><button class="btn secondary full" style="margin-top:10px" id="monthlyRefresh">↻ โหลดข้อมูล</button></div><div class="card"><strong>Snapshot สต๊อกรายเดือน</strong><div class="small muted">บันทึกยอด ณ เวลากด (เดือนปฏิทินไทย) ไม่ใช่ยอดต้นเดือนหรือยอดปิดเดือน · เดือนละ 1 ครั้ง · ไม่เปลี่ยนสต๊อก</div><div class="small">${glurMonthlyData?.snapshot_at?'บันทึกแล้ว: '+esc(new Date(glurMonthlyData.snapshot_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})):'ยังไม่มี Snapshot ของเดือนนี้'}</div><button class="btn secondary full" id="monthlyCapture" style="margin-top:10px" ${m!==glurThaiCalendarMonth()||glurMonthlyBusy||glurMonthlyData?.snapshot_at?'disabled':''}>บันทึก Snapshot เดือนปัจจุบัน</button></div><div id="monthlyBody">${glurMonthlyBusy?'<div class="hint">กำลังโหลดรายงาน…</div>':glurMonthlyError?`<div class="hint warn">${esc(glurMonthlyError)}</div>`:glurMonthlyData?glurMonthlyTables(glurMonthlyData):'<div class="hint">เลือกเดือนแล้วกดโหลดรายงาน</div>'}</div>${glurMonthlyData?'<div class="card"><button class="btn full" id="monthlyMobile">📱 เปิดรายงานมือถือ · แบบกระชับ</button><button class="btn secondary full" style="margin-top:10px" id="monthlyPNG">🖼️ แชร์ / บันทึกภาพสรุปรายเดือน</button><button class="btn secondary full" style="margin-top:10px" id="monthlyExcel">ดาวน์โหลด Excel (.xlsx) · ตารางสำหรับคอมพิวเตอร์</button><button class="btn secondary full" style="margin-top:10px" id="monthlyCSV">ดาวน์โหลด CSV ตารางมาตรฐาน (สำหรับกรองข้อมูล)</button></div>':''}<div class="hint">ยอดใช้วัตถุดิบอ้างอิง glur_sale_ingredients ณ เวลาขาย · ไม่รวม Prebatch ในหมวดนี้ · กำไรหลังหักเฉพาะค่าใช้จ่ายที่บันทึก · การปิดยอดหลายรอบไม่ทำให้ยอดขายถูกนับซ้ำ</div>`);
  document.getElementById('monthlyCapture').onclick=async()=>{
   if(glurMonthlyBusy||m!==glurThaiCalendarMonth()||glurMonthlyData?.snapshot_at)return;
   if(!confirm('ยืนยันบันทึกยอดสต๊อก ณ เวลานี้? ไม่ใช่ยอดต้นเดือนหรือยอดปิดเดือน และบันทึกได้ครั้งเดียว'))return;
@@ -3155,7 +3193,7 @@ function renderReports(){
  };
  document.getElementById('reportMonth').onchange=e=>glurMonthlyLoad(e.target.value);
  document.getElementById('monthlyRefresh').onclick=()=>glurMonthlyLoad(document.getElementById('reportMonth').value);
- const mobile=document.getElementById('monthlyMobile');if(mobile)mobile.onclick=glurMonthlyOpenMobile;const b=document.getElementById('monthlyCSV');if(b)b.onclick=glurMonthlyExportCSV;const e=document.getElementById('monthlyExcel');if(e)e.onclick=glurMonthlyExportExcel;
+ const mobile=document.getElementById('monthlyMobile');if(mobile)mobile.onclick=glurMonthlyOpenMobile;const png=document.getElementById('monthlyPNG');if(png)png.onclick=async()=>{png.disabled=true;try{await glurMonthlyExportPNG()}catch(e){toast('สร้างภาพไม่สำเร็จ: '+(e.message||e))}finally{png.disabled=false}};const b=document.getElementById('monthlyCSV');if(b)b.onclick=glurMonthlyExportCSV;const e=document.getElementById('monthlyExcel');if(e)e.onclick=glurMonthlyExportExcel;
 }
 const glurMonthlyOldSetPage=setPage;
 setPage=function(p){glurMonthlyOldSetPage(p);if(p==='reports'&&glurCanAdjust()&&!glurMonthlyData&&!glurMonthlyBusy)glurMonthlyLoad(glurMonthlySelected||glurThaiBusinessToday().slice(0,7))};
