@@ -1,111 +1,94 @@
-# GLUR.BAR — Production Readiness Audit
+# GLUR.BAR — Production Readiness Audit & Staging Implementation Log
 Date: 2026-12-10
 Repository: Demo78910/Glur-Bar
-Audit branch: development/ops-integrity-hardening-20261210
-Audit base: staging/glur-bar-operations-20261206
+Working branch: development/ops-integrity-hardening-20261210
+Base branch: staging/glur-bar-operations-20261206
 
-## Scope and safety
-- Initial inspection was read-only. After confirming the issues, one additive/replace-only migration was applied to Supabase Staging and recorded in migration history.
-- No data rows were reset, deleted, truncated, or overwritten. No Production operations were performed.
-- Applied Staging migration: `20261209195133_glur_integrity_hardening_20261210`.
-- Supabase Staging project: GLUR-BAR-STAGING (`kjgbhvdisgroxoypqytm`), ACTIVE_HEALTHY, PostgreSQL 17.11.
-- Production project: Glur-Bar (`zkicghxgfuybwfnwxlfg`), INACTIVE/paused; not accessed or modified.
-- The current Staging frontend hardcodes the Staging Supabase URL. Do not treat its LIVE shop selector as a connection to the separate Production project.
+## Safety and environment
+- Audited the current Staging application and Supabase database.
+- Supabase Staging: GLUR-BAR-STAGING (`kjgbhvdisgroxoypqytm`), ACTIVE_HEALTHY, PostgreSQL 17.11.
+- Production project Glur-Bar (`zkicghxgfuybwfnwxlfg`) is INACTIVE/paused and was not accessed or modified.
+- Current Staging frontend hardcodes the Staging Supabase URL. Its TEST/LIVE shop selector changes tenant IDs inside that same Staging project; it does not connect to the separate Production project.
+- No table data was reset, deleted, truncated, or overwritten.
 
-## Current Staging data footprint
+## Staging data footprint at audit time
 - 32 public business tables; all 32 have RLS enabled.
-- 26 applied migrations, latest version `20261206125334`.
-- 66 stock master rows, 58 recipe rows, 120 stock recipe ingredient rows, 66 non-stock recipe ingredient rows.
-- The populated records belong to the TEST shop scope. The LIVE shop scope has no stock or recipe rows in this Staging project.
-- All 66 stock rows currently have quantity 0.
-- 1 Auth user and 1 shop membership exist; the membership is Owner in TEST.
-- Sales, sale items, stock movements, receipts, daily closings, expenses, and activity audit currently have 0 rows.
-- Therefore SQL consistency checks returning zero mismatches are not proof of operational correctness: there are no transactions in these ledgers to reconcile yet.
+- 26 migrations were applied before this work; new migration `20261209195133_glur_integrity_hardening_20261210` is now applied.
+- TEST shop scope contains 66 stock rows, 58 recipes, 120 stock-recipe ingredient rows, and 66 non-stock ingredient rows.
+- All 66 stock rows had quantity 0 at audit time.
+- One Auth user and one Owner membership exist in TEST.
+- Sales, sale items, stock movements, receipts, daily closings, and expenses had zero rows.
+- Zero-result reconciliation checks are not operational proof while transaction tables are empty.
 
-## Confirmed strengths
-- Quick Sale UI supports multi-menu carts and calls the atomic `glur_record_sales_batch` RPC.
-- Standard priced sale RPC has a request-key idempotency lock, stock row locks, ingredient deduction, cost snapshots, sale-item rows, and stock movement rows.
-- Receiving RPC locks stock and records receipt, movement, and cost history in one transaction.
-- Daily closing records summary fields and stock snapshot rows.
-- Monthly report and closing-report export code exists; PNG and XLSX paths are present.
+## Existing functionality found
+- Quick Sale supports a multi-menu cart and uses `glur_record_sales_batch`.
+- Standard priced sales use request keys, advisory locks, stock row locks, ingredient deductions, cost snapshots, and stock movement rows.
+- Stock receiving uses a transactional RPC and records receipt, movement, and cost history.
+- Daily closing records summary values and stock snapshots.
+- Monthly/closing report code includes PNG and XLSX export paths.
 - RLS is enabled on all current public business tables; no public-schema RLS policy targets `anon`.
-- No critical Supabase advisor issues were reported in the audit.
+- No critical Supabase advisor findings were reported.
 
-## Blocking findings
+## Implemented on Staging
+Migration: `20261209195133_glur_integrity_hardening_20261210`
+Repository migration file: `supabase/migrations/20261209195133_glur_integrity_hardening_20261210.sql`
 
-### P0 — Environment boundary is not real project separation
-- `index.html` hardcodes `https://kjgbhvdisgroxoypqytm.supabase.co` for the client.
-- TEST and LIVE are selected by changing `GLUR_SHOP_ID` between two shop UUIDs inside that same Staging project.
-- The LIVE shop scope has no rows in this Staging project. Switching the label to LIVE does not connect to the separate Production Supabase project.
-- The mode toggle verifies TEST Owner membership when entering TEST, but does not verify membership in the LIVE shop before switching to LIVE.
-- Required action: make the Staging build TEST-only (or make the environment explicit and fail closed); Production must have a separately configured production build/client. Never show LIVE while still connected to Staging.
+1. **Business-day alignment:** `glur_close_business_day` now assigns non-backdated sales using Bangkok time minus three hours, matching the 03:00–02:59 business day used by monthly reporting.
+2. **Server-side sales permission:** `glur_record_sale_priced` now checks `glur_stock_allowed(p_shop_id, 'sales_create')`. The multi-menu batch RPC delegates to this function.
+3. **Custom Cocktail stock ledger:** `glur_record_custom_cocktail_v2` now checks `sales_create`, records each ingredient deduction in `glur_sale_ingredients`, and inserts a linked `glur_stock_movements` row in the same transaction.
 
-### RESOLVED IN STAGING — Business-day cutoff differs between closing and reports
-- Applied the canonical 03:00 Bangkok cutoff to `glur_close_business_day` in migration `20261209195133_glur_integrity_hardening_20261210`.
-- Definition read-back confirmed the new expression. Transaction-level testing is still pending.
-- `glur_close_business_day` assigns non-backdated sales using Bangkok calendar date.
-- Monthly/profit reporting derives the business day using Bangkok time minus 3 hours (03:00–02:59 business day).
-- Sales between 00:00 and 02:59 can therefore be assigned to different business dates by closing versus monthly reports.
-- Required action: centralize the Asia/Bangkok 03:00 business-date calculation and use it consistently in closing, daily, weekly, monthly, and reconciliation paths.
+### Post-migration verification
+- Read-back confirms all three updated function definitions are present.
+- Static checks return true for the standard sale permission guard, custom sale permission guard, custom sale stock-ledger insert, and 03:00 closing cutoff.
+- A date-boundary SQL probe confirms 00:30 and 02:59 Bangkok belong to the previous business date, while 03:00 belongs to the current date.
+- Critical Supabase advisor findings: none.
+- Existing business data counts remained unchanged: 66 stock rows, 58 recipes, 0 sales, 0 stock movements, 0 receipts, 0 daily closings.
 
-### PARTIALLY RESOLVED IN STAGING — Custom Cocktail stock movement ledger
-- Updated `glur_record_custom_cocktail_v2` to insert one linked `sale` movement per stock ingredient in the same transaction.
-- Updated the RPC to enforce `sales_create` server-side.
-- Read-back confirmed the function definition. Authenticated end-to-end transaction testing is still pending.
+## Remaining blockers
 
-### P0 — Custom Cocktail does not write stock movement ledger (historical defect)
-- `glur_record_custom_cocktail_v2` deducts quantities from `glur_stock` and creates sale/ingredient rows.
-- It does not insert corresponding `glur_stock_movements` rows.
-- No stock/sales/receipt trigger was found that would create the missing movements automatically.
-- Required action: write a movement row for every deducted ingredient inside the same transaction, link it to the new sale ID, and test reconciliation.
+### P0 — Environment boundary
+- Staging build currently connects only to the Staging Supabase project, even when the shop selector displays LIVE.
+- LIVE shop scope has no rows in Staging, and the toggle does not switch the Supabase project URL.
+- The switch to LIVE does not verify a LIVE membership before changing the label/scope.
+- Required: make the Staging build TEST-only and configure Production separately. Never display LIVE while connected to Staging.
 
-### PARTIALLY RESOLVED IN STAGING — Server-side sales permission enforcement
-- Updated `glur_record_sale_priced` and `glur_record_custom_cocktail_v2` to call `glur_stock_allowed(p_shop_id, 'sales_create')`.
-- The multi-menu batch RPC delegates each line to `glur_record_sale_priced`, so it inherits the server-side permission check.
-- Direct authenticated RPC testing for a member without `sales_create` is still pending.
+### P0 — End-to-end authorization tests
+- Database functions now enforce `sales_create` on standard and custom sales.
+- Still required: authenticated direct-RPC tests for a member without `sales_create`, plus tests for every sensitive SECURITY DEFINER workflow and role.
 
-### P0 — Server-side sales permission enforcement is incomplete (remaining audit context)
-- `glur_record_sale_priced` and `glur_record_custom_cocktail_v2` check shop membership but do not check the `sales_create` permission.
-- Frontend navigation/control hiding is not a security boundary; a shop member can call exposed RPCs directly.
-- Required action: enforce the permission server-side using the existing permission helper, and verify the role/permission matrix with direct RPC tests.
+### P1 — Custom Cocktail idempotency
+- Custom Cocktail still lacks a request key and duplicate guard. Add an idempotent request-key flow before treating it as production-safe.
 
-### P1 — Custom Cocktail lacks idempotency key
-- Standard Quick Sale has per-line request keys.
-- Custom Cocktail RPC has no request key or duplicate guard.
-- Required action: add a request key to the custom sale flow and enforce idempotency in the database.
+### P1 — Historical inventory snapshots
+- Daily closing records stock snapshots.
+- Monthly reporting explicitly warns that current stock is not a historical month-end balance; some opening balances are estimates.
+- Historical reports must label estimates and must not claim completeness without verified snapshots or ledger evidence.
 
-### P1 — Report snapshot limitations
-- Daily closing stores a stock snapshot.
-- Monthly report explicitly returns current stock and warns that current balance is not a historical month-end balance.
-- Some monthly opening quantities are reconstructed estimates rather than verified historical snapshots.
-- Required action: label estimates clearly; use verified snapshots/ledger-derived balances for historical balances and block a “complete” status when evidence is missing.
+### P1 — iPhone PNG save/share
+- PNG generation exists through canvas `toBlob` and a download link.
+- No explicit Web Share API path was found in the inspected export flow.
+- Save-to-Photos and LINE sharing remain untested on a physical iPhone.
 
-### P1 — Image export on iPhone is unverified
-- PNG generation exists via canvas `toBlob` and a download link.
-- No explicit Web Share API path was found in the inspected export code.
-- Save-to-Photos and LINE sharing have not been tested on an actual iPhone.
-- Required action: implement/test the iOS save/share experience; do not mark acceptance complete based on desktop download tests.
+### P1 — Seven-day continuity and reconciliation
+- No sales/receipt/closing transactions existed in Staging at audit time.
+- The mandatory seven-day scenario has not been run.
+- Must test sales totals, costs, inventory movement, closing snapshots, reversals, monthly aggregation, duplicate prevention, and report-image parity using isolated test data.
 
-## Security and database advisor notes
-- All 32 public tables have RLS enabled.
-- No `anon` RLS policies were found.
-- `anon` cannot execute the inspected SECURITY DEFINER functions; authenticated users can execute 45 such functions. Each exposed function must enforce its own shop and permission checks.
-- Supabase reported 45 authenticated-executable SECURITY DEFINER function warnings.
-- Supabase reported 12 multiple-permissive-policy performance warnings and 39 unindexed foreign-key findings.
-- Leaked-password protection is disabled in Auth.
-- No critical advisor findings were reported.
-- These warnings are not proof of exploitability by themselves; review function bodies and effective permissions before changing grants.
+### P2 — Advisor cleanup
+- 45 authenticated-executable SECURITY DEFINER functions were flagged for review; each must have explicit authorization checks.
+- 12 multiple-permissive-policy performance warnings and 39 unindexed foreign-key findings were reported.
+- Auth leaked-password protection is disabled.
+- No critical advisor findings were reported. Warnings are not automatically vulnerabilities; review each function and policy before changing grants.
 
 ## Next implementation sequence
-1. Lock Staging to TEST-only and make environment identity explicit.
-2. Correct the canonical 03:00 business-date function and align closing/report queries.
-3. Repair Custom Cocktail ledger writes and add idempotency.
-4. Enforce `sales_create` and other operation permissions inside SECURITY DEFINER RPCs.
-5. Add reconciliation checks that compare transactions, movement ledger, stock balances, and closing snapshots.
-6. Make historical report estimates visibly distinct from verified snapshots.
-7. Implement and test PNG save/share on iPhone.
-8. Run controlled multi-day tests with isolated test data; do not pollute existing catalog data.
-9. Run regression, security, and 7-day continuity tests before any Production proposal.
+1. Make the Staging frontend TEST-only and separate the Production build configuration.
+2. Add Custom Cocktail request-key idempotency.
+3. Review every exposed SECURITY DEFINER function against the permission matrix.
+4. Add reconciliation checks across sales, sale ingredients, stock movements, receipts, balances, and closing snapshots.
+5. Distinguish verified historical snapshots from estimated balances in every report.
+6. Implement and test iPhone image saving/sharing.
+7. Run controlled seven-day scenario tests and regression/security tests.
+8. Prepare a Production proposal only after all acceptance criteria pass.
 
 ## Release decision
-NOT PRODUCTION READY. No Production changes are authorized or proposed by this audit.
+**NOT PRODUCTION READY.** Staging integrity fixes are partially implemented and statically verified. Authenticated end-to-end tests, iPhone testing, and the seven-day continuity test remain incomplete. Production remains untouched.
