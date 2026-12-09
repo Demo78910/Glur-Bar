@@ -88,11 +88,11 @@ BEGIN
  DELETE FROM public.glur_prebatch_batches WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_archive_sale_tables WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_archive_table_moves WHERE shop_id=p_shop_id;
- DELETE FROM public.glur_recipe_cost_versions WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_monthly_stock_snapshots WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_historical_opening_adjustments WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_daily_closings WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_sales WHERE shop_id=p_shop_id;
+ DELETE FROM public.glur_recipe_cost_versions WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_expenses WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_legacy_test_sale_movement_backup WHERE shop_id=p_shop_id;
  DELETE FROM public.glur_legacy_test_count_request_backup WHERE shop_id=p_shop_id;
