@@ -587,6 +587,8 @@ const glurSupabase = window.supabase.createClient(
 // Legacy local data is intentionally not loaded or written. Cloud is the source of truth.
 const blank=()=>({stock:[],recipes:[],sales:[],receipts:[],expenses:[]});
 let db=blank(),page='dashboard';
+// Dashboard state must exist before initAuth can render the dashboard.
+let glurDashboardDaily=null,glurDashboardError='',glurDashboardBusy=false;
 let glurModeDeveloper=false;
 let cloudStock=[],cloudReady=false,cloudError='';
 
@@ -3811,7 +3813,6 @@ if(typeof renderStock==='function'){
 })();
 
 // Cloud-first daily dashboard: sales, COGS and recorded expenses from the same reporting RPC.
-let glurDashboardDaily=null,glurDashboardError='',glurDashboardBusy=false;
 async function glurLoadDashboardData(){
  if(!currentUser||glurDashboardBusy)return;
  glurDashboardBusy=true;glurDashboardError='';
