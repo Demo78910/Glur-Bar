@@ -63,6 +63,8 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 - The idempotency ledger has RLS enabled and no direct grants to `anon` or `authenticated`.
 - A rollback-only SQL probe called the new RPC twice with the same request key and identical payload; both calls returned the same sale ID. The probe transaction was deliberately rolled back, leaving no test sale or stock movement.
 - TEST sales, stock movements, and idempotency ledger row counts remain unchanged after the probe.
+- A rollback-only end-to-end database scenario passed on TEST: stock receipt (including retry), Quick Sale batch (including retry), stock deduction, profit report totals, daily close, closing stock snapshot, and daily stock reconciliation all matched expected values.
+- The QA scenario used the existing TEST recipe `818 Tequila Blanco Shot` and was rolled back. Follow-up counts confirm 0 TEST sales, sale items, sale ingredients, stock movements, receipts, daily closings, and idempotency request rows.
 - Full browser/device E2E testing and the seven-day continuity run remain outstanding.
 
 ## Remaining blockers
