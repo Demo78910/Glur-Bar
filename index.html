@@ -554,7 +554,7 @@ const GLUR_LIVE_SHOP_ID='bdd83213-8d38-42d7-bd35-835506dc25ac';
 const GLUR_TEST_SHOP_ID='e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af';
 let glurModeDeveloper=false;
 const GLUR_ENVIRONMENT='TEST';
-let GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
+const GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
 try{sessionStorage.setItem('glur_selected_mode','TEST')}catch(_){/* TEST remains hard-coded */}
 let cloudStock=[],cloudReady=false,cloudError='';
 
@@ -1835,7 +1835,7 @@ function renderCosts(){
  document.querySelectorAll('[data-expense-delete]').forEach(b=>b.onclick=async()=>{if(glurAdjustRole!=='owner')return;const x=glurExpenses.find(e=>e.id===b.dataset.expenseDelete);if(!x)return;const reason=prompt('เหตุผลที่ยกเลิกค่าใช้จ่าย '+x.name+' ('+money(x.amount)+')\nกรอกเหตุผลอย่างน้อย 5 ตัวอักษร');if(reason===null)return;if(reason.trim().length<5){toast('กรุณากรอกเหตุผลอย่างน้อย 5 ตัวอักษร');return}if(!confirm('ยืนยันยกเลิกค่าใช้จ่ายนี้? ระบบจะเก็บประวัติไว้'))return;b.disabled=true;const {error}=await glurSupabase.rpc('glur_cancel_expense',{p_expense_id:x.id,p_reason:reason.trim()});if(error){toast('ยกเลิกไม่ได้: '+error.message);b.disabled=false;return}toast('ยกเลิกค่าใช้จ่ายและบันทึกประวัติแล้ว');await glurLoadExpenses()});
 }
 function renderSettings(){
- shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div>;
+ shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div>`);
  document.getElementById('glurExportCloud').onclick=()=>downloadBlob(JSON.stringify({app:'GLUR BAR',exportedAt:new Date().toISOString(),shop_id:GLUR_SHOP_ID,partial_export:true,stock:cloudStock,recipes:cloudRecipes,sales:glurSales,sale_items:glurSaleItems,sale_ingredients:glurSaleIngredients,receipts:cloudReceipts,expenses:glurExpenses},null,2),'glur-cloud-partial-'+dateNow()+'.json','application/json');
  document.getElementById('glurReloadCloud').onclick=async()=>{await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts(),glurLoadExpenses()]);renderSettings();toast('โหลดข้อมูล Cloud ใหม่แล้ว')};
 }
