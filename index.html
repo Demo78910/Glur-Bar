@@ -549,12 +549,14 @@ const GLUR_ENVIRONMENTS = Object.freeze({
   }
 });
 function glurReadSelectedEnvironment() {
-  for (const storage of [window.localStorage, window.sessionStorage]) {
-    try {
-      const value = storage.getItem("glur_selected_mode");
-      if (value === "TEST" || value === "LIVE") return value;
-    } catch (_) {}
-  }
+  try {
+    const sessionValue = window.sessionStorage.getItem("glur_selected_mode");
+    if (sessionValue === "TEST" || sessionValue === "LIVE") return sessionValue;
+  } catch (_) {}
+  try {
+    const localValue = window.localStorage.getItem("glur_selected_mode");
+    if (localValue === "TEST" || localValue === "LIVE") return localValue;
+  } catch (_) {}
   return "TEST";
 }
 const GLUR_ENVIRONMENT = glurReadSelectedEnvironment();
