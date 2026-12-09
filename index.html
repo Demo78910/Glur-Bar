@@ -590,12 +590,7 @@ const glurSupabase = window.supabase.createClient(
 // Legacy local data is intentionally not loaded or written. Cloud is the source of truth.
 const blank=()=>({stock:[],recipes:[],sales:[],receipts:[],expenses:[]});
 let db=blank(),page='dashboard';
-const GLUR_LIVE_SHOP_ID='bdd83213-8d38-42d7-bd35-835506dc25ac';
-const GLUR_TEST_SHOP_ID='e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af';
 let glurModeDeveloper=false;
-const GLUR_ENVIRONMENT='TEST';
-const GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
-try{sessionStorage.setItem('glur_selected_mode','TEST')}catch(_){/* TEST remains hard-coded */}
 let cloudStock=[],cloudReady=false,cloudError='';
 
 function loadDB(){return blank()}
