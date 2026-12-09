@@ -75,6 +75,14 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 - The report buttons now say “แชร์ / บันทึกภาพ” and the screen explains the iPhone share workflow.
 - This is implemented in the development branch only at this point. Physical iPhone verification is still required before marking it complete.
 
+## SECURITY DEFINER permission review — 2026-12-10
+
+- Reviewed the exposed SECURITY DEFINER routines using their actual definitions, grants, and authorization paths rather than revoking all authenticated execution indiscriminately.
+- Found two member-permission RPCs that relied on SQL three-valued logic for a role comparison without an explicit missing-identity guard: `glur_get_member_permissions` and `glur_set_member_permissions`.
+- Added explicit `auth.uid() IS NULL` rejection to both functions. Their existing Owner/Manager role checks and manager permission-ceiling checks remain unchanged.
+- Verified the legitimate TEST Owner can still read their own permission view, while both functions reject calls when the JWT subject is absent.
+- The generic Supabase SECURITY DEFINER lint warning remains for authenticated-callable routines. These functions require a per-function decision; a blanket revoke would break intended workflows. Continue the review before any Production promotion.
+
 ## Remaining blockers
 
 ### P0 — Environment boundary
