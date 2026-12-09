@@ -140,3 +140,24 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 
 ## Release decision
 **NOT PRODUCTION READY.** Staging integrity fixes are partially implemented and statically verified. Authenticated end-to-end tests, iPhone testing, and the seven-day continuity test remain incomplete. Production remains untouched.
+
+
+## Dual-environment reconciliation update — 2026-12-10
+
+The earlier audit snapshot above predates the user's authorization to restore LIVE. The following is the current state after the dual-environment work:
+
+- GLUR-BAR-STAGING (`kjgbhvdisgroxoypqytm`) and Glur-Bar LIVE (`zkicghxgfuybwfnwxlfg`) are both `ACTIVE_HEALTHY`.
+- The frontend now selects the actual Supabase project URL, publishable key, and shop ID from an explicit TEST/LIVE mode. It no longer hardcodes TEST or changes only a tenant ID inside one project.
+- Supabase auth storage keys are project-specific, so TEST and LIVE login sessions remain separate. The LIVE first-owner signup button is hidden.
+- Verified TEST shop ID: `e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af`. Verified LIVE shop ID: `bdd83213-8d38-42d7-bd35-835506dc25ac`.
+- LIVE database contains existing business data and was not reset: 126 stock rows, 107 recipes, 86 sales, 353 stock movements, 15 receipts, and 20 daily closings across its two shop scopes. The LIVE shop itself has 60 stock rows, 58 recipes, 52 sales, 232 stock movements, and 13 closings.
+- TEST project retains 66 stock rows and 58 recipes; the rollback-only operations regression probe completed successfully and left sales, movements, receipts, closings, and idempotency rows at zero.
+- LIVE was missing three columns needed for shared function behavior (`glur_sales.request_key`, `glur_stock.updated_at`, and `glur_sale_ingredients.shop_id`). A safe additive migration added them; existing sale-ingredient rows were backfilled from their owning sales, with zero orphan rows.
+- The integrity-hardening, custom-cocktail idempotency, and member-auth guard functions were reconciled on both projects. The idempotency table has RLS enabled and no direct SELECT access for `anon` or `authenticated`.
+- Owner identity and `sales_create` permission checks passed in both projects. Supabase critical issue checks returned no critical findings in either project.
+
+### Current release status
+- Database and static JavaScript checks passed. The exact TEST rollback-only regression suite passed after reconciliation.
+- A pull request to `main` is open as PR #14. It is still draft; do not consider the GitHub Pages app updated until the PR is reviewed/merged and the Pages deployment is verified.
+- Physical iPhone validation is still required: switch TEST↔LIVE, verify each project-specific login session, confirm the correct shop data is displayed, test daily/monthly reports and PNG sharing, and confirm switching back to TEST restores its separate session.
+- Do not call the app fully production-ready until that physical device walkthrough passes.
