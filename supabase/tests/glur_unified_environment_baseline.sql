@@ -64,6 +64,69 @@ BEGIN
      FROM public.glur_stock WHERE shop_id=v_live)
   ) THEN RAISE EXCEPTION 'TEST/LIVE stock catalogue differs'; END IF;
 
+
+  IF EXISTS (
+    (SELECT r.name,s.name,i.quantity,i.display_unit,i.display_quantity,i.conversion_factor
+     FROM public.glur_recipe_ingredients i
+     JOIN public.glur_recipes r ON r.id=i.recipe_id AND r.shop_id=i.shop_id
+     JOIN public.glur_stock s ON s.id=i.stock_id AND s.shop_id=i.shop_id
+     WHERE i.shop_id=v_live
+     EXCEPT
+     SELECT r.name,s.name,i.quantity,i.display_unit,i.display_quantity,i.conversion_factor
+     FROM public.glur_recipe_ingredients i
+     JOIN public.glur_recipes r ON r.id=i.recipe_id AND r.shop_id=i.shop_id
+     JOIN public.glur_stock s ON s.id=i.stock_id AND s.shop_id=i.shop_id
+     WHERE i.shop_id=v_test)
+    UNION ALL
+    (SELECT r.name,s.name,i.quantity,i.display_unit,i.display_quantity,i.conversion_factor
+     FROM public.glur_recipe_ingredients i
+     JOIN public.glur_recipes r ON r.id=i.recipe_id AND r.shop_id=i.shop_id
+     JOIN public.glur_stock s ON s.id=i.stock_id AND s.shop_id=i.shop_id
+     WHERE i.shop_id=v_test
+     EXCEPT
+     SELECT r.name,s.name,i.quantity,i.display_unit,i.display_quantity,i.conversion_factor
+     FROM public.glur_recipe_ingredients i
+     JOIN public.glur_recipes r ON r.id=i.recipe_id AND r.shop_id=i.shop_id
+     JOIN public.glur_stock s ON s.id=i.stock_id AND s.shop_id=i.shop_id
+     WHERE i.shop_id=v_live)
+  ) THEN RAISE EXCEPTION 'TEST/LIVE stock-based recipe ingredients differ'; END IF;
+
+  IF EXISTS (
+    (SELECT r.name,n.name,n.quantity,n.unit,n.cost_per_unit,n.purchase_price,n.package_size
+     FROM public.glur_recipe_nonstock_ingredients n
+     JOIN public.glur_recipes r ON r.id=n.recipe_id AND r.shop_id=n.shop_id
+     WHERE n.shop_id=v_live
+     EXCEPT
+     SELECT r.name,n.name,n.quantity,n.unit,n.cost_per_unit,n.purchase_price,n.package_size
+     FROM public.glur_recipe_nonstock_ingredients n
+     JOIN public.glur_recipes r ON r.id=n.recipe_id AND r.shop_id=n.shop_id
+     WHERE n.shop_id=v_test)
+    UNION ALL
+    (SELECT r.name,n.name,n.quantity,n.unit,n.cost_per_unit,n.purchase_price,n.package_size
+     FROM public.glur_recipe_nonstock_ingredients n
+     JOIN public.glur_recipes r ON r.id=n.recipe_id AND r.shop_id=n.shop_id
+     WHERE n.shop_id=v_test
+     EXCEPT
+     SELECT r.name,n.name,n.quantity,n.unit,n.cost_per_unit,n.purchase_price,n.package_size
+     FROM public.glur_recipe_nonstock_ingredients n
+     JOIN public.glur_recipes r ON r.id=n.recipe_id AND r.shop_id=n.shop_id
+     WHERE n.shop_id=v_live)
+  ) THEN RAISE EXCEPTION 'TEST/LIVE non-stock recipe ingredients differ'; END IF;
+
+  IF EXISTS (
+    (SELECT name,unit,purchase_price,package_size
+     FROM public.glur_cost_catalog WHERE shop_id=v_live
+     EXCEPT
+     SELECT name,unit,purchase_price,package_size
+     FROM public.glur_cost_catalog WHERE shop_id=v_test)
+    UNION ALL
+    (SELECT name,unit,purchase_price,package_size
+     FROM public.glur_cost_catalog WHERE shop_id=v_test
+     EXCEPT
+     SELECT name,unit,purchase_price,package_size
+     FROM public.glur_cost_catalog WHERE shop_id=v_live)
+  ) THEN RAISE EXCEPTION 'TEST/LIVE cost catalogue differs'; END IF;
+
   IF EXISTS (
     (SELECT name,selling_price,category,description,method,technique,glassware,garnish,notes,image_path,is_active
      FROM public.glur_recipes WHERE shop_id=v_live
