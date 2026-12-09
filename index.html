@@ -534,36 +534,31 @@ input,select,textarea{border-radius:12px!important;min-height:46px;font-size:16p
 })();
 </script>
 <script>
+const GLUR_SUPABASE_PROJECT = Object.freeze({
+  projectId: "zkicghxgfuybwfnwxlfg",
+  url: "https://zkicghxgfuybwfnwxlfg.supabase.co",
+  key: "sb_publishable_rbvnWD6TtzMqjxhWi49ZjQ_IggouNp2"
+});
 const GLUR_ENVIRONMENTS = Object.freeze({
-  TEST: {
-    projectId: "kjgbhvdisgroxoypqytm",
-    url: "https://kjgbhvdisgroxoypqytm.supabase.co",
-    key: "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM",
-    shopId: "e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af"
-  },
-  LIVE: {
-    projectId: "zkicghxgfuybwfnwxlfg",
-    url: "https://zkicghxgfuybwfnwxlfg.supabase.co",
-    key: "sb_publishable_rbvnWD6TtzMqjxhWi49ZjQ_IggouNp2",
-    shopId: "bdd83213-8d38-42d7-bd35-835506dc25ac"
-  }
+  TEST: { shopId: "e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af" },
+  LIVE: { shopId: "bdd83213-8d38-42d7-bd35-835506dc25ac" }
 });
 function glurReadSelectedEnvironment() {
   try {
-    const sessionValue = window.sessionStorage.getItem("glur_selected_mode");
-    if (sessionValue === "TEST" || sessionValue === "LIVE") return sessionValue;
-  } catch (_) {}
-  try {
     const localValue = window.localStorage.getItem("glur_selected_mode");
     if (localValue === "TEST" || localValue === "LIVE") return localValue;
+  } catch (_) {}
+  try {
+    const sessionValue = window.sessionStorage.getItem("glur_selected_mode");
+    if (sessionValue === "TEST" || sessionValue === "LIVE") return sessionValue;
   } catch (_) {}
   return "TEST";
 }
 const GLUR_ENVIRONMENT = glurReadSelectedEnvironment();
 const GLUR_ACTIVE_CONFIG = GLUR_ENVIRONMENTS[GLUR_ENVIRONMENT];
-const SUPABASE_URL = GLUR_ACTIVE_CONFIG.url;
-const GLUR_EXPECTED_SUPABASE_PROJECT_ID = GLUR_ACTIVE_CONFIG.projectId;
-const SUPABASE_KEY = GLUR_ACTIVE_CONFIG.key;
+const SUPABASE_URL = GLUR_SUPABASE_PROJECT.url;
+const GLUR_EXPECTED_SUPABASE_PROJECT_ID = GLUR_SUPABASE_PROJECT.projectId;
+const SUPABASE_KEY = GLUR_SUPABASE_PROJECT.key;
 const GLUR_LIVE_SHOP_ID = GLUR_ENVIRONMENTS.LIVE.shopId;
 const GLUR_TEST_SHOP_ID = GLUR_ENVIRONMENTS.TEST.shopId;
 const GLUR_SHOP_ID = GLUR_ACTIVE_CONFIG.shopId;
@@ -937,9 +932,9 @@ function showForgotPassword(){
 function authScreen(message='',isError=false){
   document.getElementById('glurAccount').classList.add('hidden');
   document.getElementById('nav').classList.add('hidden');
-  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'ฐานข้อมูลทดลอง แยกจาก LIVE':'ฐานข้อมูล LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner002" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
+  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'พื้นที่ทดลอง แยกข้อมูลจาก LIVE':'พื้นที่ LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner002" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · พื้นที่ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
   document.getElementById('forgotPasswordBtn').onclick=showForgotPassword;
-  if(GLUR_ENVIRONMENT==='LIVE')document.getElementById('authSignup').hidden=true;
+  document.getElementById('authSignup').hidden=true;
   document.getElementById('authSignup').onclick=async()=>{
     const form=document.getElementById('authForm');
     const d=new FormData(form);
@@ -969,7 +964,7 @@ function authScreen(message='',isError=false){
       const username=String(d.get('username')||'').trim().toLowerCase();
       const email='gamelordnine90@gmail.com';
       const password=String(d.get('password')||'');
-      if(!['owner','owner002'].includes(username))throw new Error('ชื่อผู้ใช้ไม่ถูกต้อง');
+      if(username!=='owner002')throw new Error('กรุณาใช้บัญชีนักพัฒนา owner002');
       const {data,error}=await glurSupabase.auth.signInWithPassword({email,password});
       if(error)throw error;
       if(!data.user)throw new Error('ไม่สามารถเริ่มเซสชันได้');
@@ -1627,8 +1622,9 @@ const GLUR_PERMISSION_ITEMS=[['stock_view','ดูสต๊อก'],['stock_use'
 let glurMyPermissions={};
 function glurIsDeveloper(){return glurMyPermissions.system_developer===true}
 async function glurLoadMyPermissions(){
- try{const {data,error}=await glurSupabase.rpc('glur_my_permissions',{p_shop_id:GLUR_SHOP_ID});if(error)throw error;glurMyPermissions=data||{};}catch(e){glurMyPermissions={};console.warn('Permission service not ready:',e.message)}
- glurShowRoleNav();
+ const previous=glurMyPermissions;
+ try{const {data,error}=await glurSupabase.rpc('glur_my_permissions',{p_shop_id:GLUR_SHOP_ID});if(error)throw error;glurMyPermissions=data||{};glurShowRoleNav();return true;}
+ catch(e){glurMyPermissions=previous||{};console.warn('Permission refresh failed; retaining last known permissions:',e.message);glurShowRoleNav();return false;}
 }
 function glurCanDelegate(){return glurAdjustRole==='owner'||(glurAdjustRole==='manager'&&glurMyPermissions.employees_permissions===true)}
 const GLUR_PERMISSION_GROUPS=[
@@ -3237,7 +3233,7 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
   document.body.classList.toggle('glur-test-mode',GLUR_ENVIRONMENT==='TEST');
   const label=document.getElementById('glurModeLabel');
   const toggle=document.getElementById('glurModeToggle');
-  if(label)label.textContent=GLUR_ENVIRONMENT==='TEST'?'🧪 TEST · ฐานข้อมูลทดลอง':'🔴 LIVE · ข้อมูลธุรกิจจริง';
+  if(label)label.textContent=GLUR_ENVIRONMENT==='TEST'?'🧪 TEST · พื้นที่ทดลอง':'🔴 LIVE · ข้อมูลธุรกิจจริง';
   if(toggle)toggle.textContent=GLUR_ENVIRONMENT==='TEST'?'ไป LIVE':'กลับ TEST';
   bar.style.display='flex';
  }
@@ -3284,7 +3280,11 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
  const oldRender=render;
  render=function(){if(ready&&!can(page)){page='dashboard'}oldRender();document.querySelectorAll('#nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));apply()};
  const oldLoad=glurLoadMyPermissions;
- glurLoadMyPermissions=async function(){ready=false;try{await oldLoad()}finally{ready=true;if(currentUser)render();else apply()}};
+ glurLoadMyPermissions=async function(...args){
+  const wasReady=ready;
+  try{const result=await oldLoad.apply(this,args);ready=true;return result;}
+  finally{if(!wasReady)ready=true;if(currentUser)render();else apply()}
+ };
  const oldAuth=showAuthenticated;
  showAuthenticated=function(u){ready=false;oldAuth(u);apply()};
  // Recheck on tab return; avoid showing privileged controls after a role change.
@@ -3295,18 +3295,20 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
 // Stable navigation: URL hash is the source of truth; restore after async access loads.
 (function(){
  const key=()=> 'glur_last_page_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE');
+ const read=(store,k)=>{try{return store.getItem(k)||''}catch(_){return ''}};
+ const write=(store,k,v)=>{try{store.setItem(k,v)}catch(_){}};
  const valid=p=>typeof p==='string'&&/^[a-z][a-z0-9-]{0,48}$/.test(p);
  const hashPage=()=>{const m=location.hash.match(/^#page=([a-z][a-z0-9-]{0,48})$/);return m?m[1]:''};
  let pending='',restoring=false,loginUser='';
  const save=p=>{
   if(!valid(p))return;
-  sessionStorage.setItem(key(),p);
+  write(sessionStorage,key(),p);write(localStorage,key(),p);
   if(location.hash!=='#page='+p)history.replaceState(null,'',location.pathname+location.search+'#page='+p);
  };
  const previousSet=setPage;
  // Keep the requested page during login; permission checks will validate it after loading.
  const initialHash=hashPage();
- if(initialHash)sessionStorage.setItem(key(),initialHash);
+ if(initialHash)write(sessionStorage,key(),initialHash);
  setPage=function(p){
   if(!valid(p))return;
   previousSet(p);
@@ -3336,13 +3338,18 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
  showAuthenticated=function(u){
   const newLogin=loginUser!==u.id;
   loginUser=u.id;
-  if(newLogin){const raw=decodeURIComponent(location.hash.slice(1));pending=hashPage()||(/^[a-z][a-z0-9-]{0,48}$/.test(raw)?raw:'')||sessionStorage.getItem(key())||localStorage.getItem('glur_last_page_'+u.id+'_'+GLUR_SHOP_ID)||'';}
+  if(newLogin){const raw=decodeURIComponent(location.hash.slice(1));pending=hashPage()||(/^[a-z][a-z0-9-]{0,48}$/.test(raw)?raw:'')||read(sessionStorage,key())||read(localStorage,key())||read(localStorage,'glur_last_page_'+u.id+'_'+GLUR_SHOP_ID)||'';}
   priorAuth(u);
   if(pending&&pending!=='dashboard')restore();
  };
  // A hard refresh must not rewrite the remembered destination to dashboard.
  window.addEventListener('pagehide',()=>{if(currentUser&&!pending&&valid(page))save(page)});
  window.addEventListener('hashchange',()=>{const target=hashPage();if(target&&currentUser){pending=target;restore()}});
+ window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  if(currentUser)glurLoadMyPermissions();
+  else initAuth();
+ });
 })();
 
 </script>
