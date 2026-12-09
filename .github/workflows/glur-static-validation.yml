@@ -1,0 +1,35 @@
+name: GLUR static validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  inline-javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract and syntax-check inline JavaScript
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          html = pathlib.Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.I | re.S)
+          scripts = [s for s in scripts if s.strip()]
+          if not scripts:
+              raise SystemExit("No inline JavaScript blocks found")
+          out = pathlib.Path("/tmp/glur-inline-js")
+          out.mkdir(exist_ok=True)
+          for i, source in enumerate(scripts, 1):
+              (out / f"script-{i:02d}.js").write_text(source, encoding="utf-8")
+          print(f"Extracted {len(scripts)} inline script blocks")
+          PY
+          for file in /tmp/glur-inline-js/*.js; do
+            node --check "$file"
+          done
