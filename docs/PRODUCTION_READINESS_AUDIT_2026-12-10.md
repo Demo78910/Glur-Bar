@@ -67,6 +67,14 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 - The QA scenario used the existing TEST recipe `818 Tequila Blanco Shot` and was rolled back. Follow-up counts confirm 0 TEST sales, sale items, sale ingredients, stock movements, receipts, daily closings, and idempotency request rows.
 - Full browser/device E2E testing and the seven-day continuity run remain outstanding.
 
+## iPhone PNG sharing implementation — 2026-12-10
+
+- Added `glurDeliverPng` as the single PNG delivery path for both daily and monthly closing reports.
+- On browsers that support file sharing, the helper creates an `image/png` File and calls the native share sheet. The user can select LINE or Save Image from iOS.
+- If file sharing is unavailable or blocked, it falls back to downloading the PNG.
+- The report buttons now say “แชร์ / บันทึกภาพ” and the screen explains the iPhone share workflow.
+- This is implemented in the development branch only at this point. Physical iPhone verification is still required before marking it complete.
+
 ## Remaining blockers
 
 ### P0 — Environment boundary
@@ -88,9 +96,10 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 - Historical reports must label estimates and must not claim completeness without verified snapshots or ledger evidence.
 
 ### P1 — iPhone PNG save/share
-- PNG generation exists through canvas `toBlob` and a download link.
-- No explicit Web Share API path was found in the inspected export flow.
-- Save-to-Photos and LINE sharing remain untested on a physical iPhone.
+- PNG generation exists through canvas `toBlob`.
+- Added a shared PNG delivery helper that uses the Web Share API with a `File` when supported, allowing the iPhone share sheet to offer LINE and Save Image; otherwise it falls back to a normal PNG download.
+- Wired both daily closing and monthly PNG reports through this helper.
+- Physical iPhone testing of the share sheet, LINE handoff, Save Image, and fallback download remains outstanding.
 
 ### P1 — Seven-day continuity and reconciliation
 - No sales/receipt/closing transactions existed in Staging at audit time.
