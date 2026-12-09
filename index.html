@@ -2307,6 +2307,26 @@ async function glurFinShowDailyFlows(){
  }catch(e){if(document.getElementById('glurFinFlows')===box)box.textContent='โหลดการเคลื่อนไหวไม่สำเร็จ: '+(e.message||e)}
 }
 
+// Deliver PNG reports through the native share sheet on supported phones (LINE / Save Image).
+async function glurDeliverPng(blob,filename,reportTitle){
+ if(!blob)throw Error('ไม่พบไฟล์ภาพรายงาน');
+ if(typeof File!=='undefined'&&typeof navigator!=='undefined'&&navigator.share&&navigator.canShare){
+  try{
+   const file=new File([blob],filename,{type:'image/png'});
+   if(navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:reportTitle||'GLUR BAR report'});
+    return 'shared';
+   }
+  }catch(err){
+   if(err&&err.name==='AbortError')return 'cancelled';
+   // If the share sheet is unavailable or blocked, fall back to a normal PNG download.
+  }
+ }
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),15000);
+ return 'downloaded';
+}
 async function glurTestFinanceExport(kind){
  if(!glurCanAdjust())throw Error('ไม่มีสิทธิ์ดูรายงาน');
  const from=glurCRFrom,to=glurCRTo,cs=glurCRRows.slice();
@@ -2441,7 +2461,11 @@ async function glurTestFinanceExport(kind){
   y=glurFinDrawNonstock(ctx,usedNonstock,y,rowH);
   ctx.fillStyle='#aaa';ctx.font='19px sans-serif';ctx.fillText('ข้อมูลสต๊อกจาก Snapshot ที่บันทึกไว้ · โหมด '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),50,height-45);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('สร้างภาพรายเดือนไม่สำเร็จ');
-  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_30Day_'+from+'_'+to+'.png';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);return;
+  const filename='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_30Day_'+from+'_'+to+'.png';
+  const delivery=await glurDeliverPng(blob,filename,'GLUR BAR · รายงานรายเดือน');
+  if(delivery==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือ บันทึกรูปภาพ');
+  else if(delivery==='downloaded')toast('ดาวน์โหลดภาพรายงานแล้ว');
+  return;
  }
  const selectedDay=document.getElementById('glurFinDay')?.value;const day=cs.some(c=>c.business_date===selectedDay)?selectedDay:cs.map(c=>c.business_date).sort().at(-1);const dayClosings=cs.filter(c=>c.business_date===day);
  if(!dayClosings.length)throw Error('ไม่มีรายการปิดยอดในวันที่เลือก');
@@ -2624,10 +2648,10 @@ async function glurTestFinanceExport(kind){
  pc.fillText('GLUR BAR · '+reportMode+' · '+day+' · รายงานภาพเดียว · ยอดสต๊อกย้อนหลังเป็นยอดคำนวณ',48,report.height-38,1700);
  const blob=await new Promise(resolve=>report.toBlob(resolve,'image/png'));
  if(!blob)throw Error('สร้างภาพรายวันไม่สำเร็จ');
- const url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download='GLUR_'+reportMode+'_Daily_'+day+'_Summary.png';
- document.body.appendChild(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),10000);
+ const filename='GLUR_'+reportMode+'_Daily_'+day+'_Summary.png';
+ const delivery=await glurDeliverPng(blob,filename,'GLUR BAR · รายงานปิดยอดรายวัน');
+ if(delivery==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือ บันทึกรูปภาพ');
+ else if(delivery==='downloaded')toast('ดาวน์โหลดภาพรายงานแล้ว');
 }
 
 function renderGlurClosingReport(){
@@ -2636,7 +2660,7 @@ function renderGlurClosingReport(){
  const totals=glurCRRows.reduce((a,x)=>{a.revenue+=glurCRNum(x.revenue);a.cogs+=glurCRNum(x.cogs);a.expenses+=glurCRNum(x.expenses);a.qty+=glurCRNum(x.drinks_sold);return a},{revenue:0,cogs:0,expenses:0,qty:0});
  const rows=glurCRRows.map(x=>{const d={revenue:x.revenue,cogs:x.cogs,expenses:x.expenses,qty:x.drinks_sold};const deltaRevenue=glurCRNum(d.revenue)-glurCRNum(x.revenue),deltaCost=glurCRNum(d.cogs)-glurCRNum(x.cogs),deltaExpense=glurCRNum(d.expenses)-glurCRNum(x.expenses),deltaQty=glurCRNum(d.qty)-glurCRNum(x.drinks_sold);const changed=false;
  return `<div class="card"><div class="row between"><strong>${esc(x.business_date)} · รอบที่ ${esc(x.session_no||1)}</strong><span class="pill">บันทึกปิดยอด</span></div><div class="small muted">ปิดเมื่อ ${esc(new Date(x.closed_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))} · ผู้ปิด ${esc(x.closer_display_name||'ไม่บันทึกชื่อ ณ วันปิด')} · @${esc(x.closer_username||'ไม่ทราบไอดี')}</div><div class="tableline"><span>ยอดขาย ณ ปิดยอด</span><strong>${glurMoneySafe(x.revenue)}</strong></div><div class="tableline"><span>จำนวนแก้ว ณ ปิด</span><strong>${esc(x.drinks_sold)}</strong></div><div class="tableline"><span>กำไรหลังค่าใช้จ่าย ณ ปิด</span><strong>${glurMoneySafe(x.profit_after_expenses)}</strong></div>${x.note?`<div class="hint">${esc(x.note)}</div>`:''}${glurClosingRevisionLabel(x)}</div>`}).join('');
- shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · ภาพรายเดือนยังเป็นแบบเดิม</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">บันทึกภาพสรุปรายวัน (ภาพเดียว)</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">ภาพสรุปย้อนหลังตามช่วงวันที่ (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
+ shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · บน iPhone สามารถแชร์เข้า LINE หรือบันทึกรูปภาพได้</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">แชร์ / บันทึกภาพสรุปรายวัน</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">แชร์ / บันทึกภาพสรุปย้อนหลัง (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
  const flowDay=document.getElementById('glurFinDay');if(flowDay){flowDay.onchange=glurFinShowDailyFlows;glurFinShowDailyFlows()}
  document.getElementById('glurCRForm').onsubmit=e=>{e.preventDefault();glurCRLoad(e.target.elements.from.value,e.target.elements.to.value)};
  const usageOpen=document.getElementById('glurUsageOpen');if(usageOpen)usageOpen.onclick=()=>setPage('monthly-usage');const b=document.getElementById('glurCRCSV');if(b)b.onclick=glurCRExport;for(const [id,kind] of [['glurFinExcel','xlsx'],['glurFinImage','png'],['glurFinMonth','png-month']]){const el=document.getElementById(id);if(el)el.onclick=async()=>{el.disabled=true;try{await glurTestFinanceExport(kind)}catch(e){toast('ส่งออกไม่สำเร็จ: '+(e.message||e))}finally{el.disabled=false}}}
