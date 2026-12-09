@@ -937,7 +937,7 @@ function showForgotPassword(){
 function authScreen(message='',isError=false){
   document.getElementById('glurAccount').classList.add('hidden');
   document.getElementById('nav').classList.add('hidden');
-  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'ฐานข้อมูลทดลอง แยกจาก LIVE':'ฐานข้อมูล LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
+  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'ฐานข้อมูลทดลอง แยกจาก LIVE':'ฐานข้อมูล LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner002" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
   document.getElementById('forgotPasswordBtn').onclick=showForgotPassword;
   if(GLUR_ENVIRONMENT==='LIVE')document.getElementById('authSignup').hidden=true;
   document.getElementById('authSignup').onclick=async()=>{
@@ -969,7 +969,7 @@ function authScreen(message='',isError=false){
       const username=String(d.get('username')||'').trim().toLowerCase();
       const email='gamelordnine90@gmail.com';
       const password=String(d.get('password')||'');
-      if(username!=='owner')throw new Error('ชื่อผู้ใช้ไม่ถูกต้อง');
+      if(!['owner','owner002'].includes(username))throw new Error('ชื่อผู้ใช้ไม่ถูกต้อง');
       const {data,error}=await glurSupabase.auth.signInWithPassword({email,password});
       if(error)throw error;
       if(!data.user)throw new Error('ไม่สามารถเริ่มเซสชันได้');
