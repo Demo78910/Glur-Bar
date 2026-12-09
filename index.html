@@ -2852,6 +2852,7 @@ async function glurUsageLoad(month){
   const startMs=Date.parse(start+'T00:00:00+07:00'),endMs=Date.parse(end+'T00:00:00+07:00');
   const dayOfSale=x=>{if(x.is_backdated&&x.backdated_business_date)return x.backdated_business_date;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date(x.sold_at)).map(p=>[p.type,p.value]));let d=parts.year+'-'+parts.month+'-'+parts.day;if(Number(parts.hour)<3)d=glurCRShift(d,-1);return d};
   const saleMap=new Map(sales.map(x=>[x.id,x]));
+  const receiptMap=new Map();for(const x of receipts)receiptMap.set(x.stock_id,(receiptMap.get(x.stock_id)||0)+Number(x.quantity||0));
   const ingredientUse=new Map();
   for(const x of ingredients){const sale=saleMap.get(x.sale_id);if(!sale||dayOfSale(sale)<start||dayOfSale(sale)>=month+'-99')continue;ingredientUse.set(x.stock_id,(ingredientUse.get(x.stock_id)||0)+Number(x.quantity_used||0))}
   const snapshotRows=snapshots.map(x=>({...x,at:Date.parse(x.captured_at||'')}));
@@ -2871,7 +2872,7 @@ async function glurUsageLoad(month){
     if(snap){opening=Number(snap.quantity);openingSource='closing_snapshot'}
    }
    const sale=inside.filter(x=>String(x.movement_type).toLowerCase()==='sale').reduce((n,x)=>n+Math.abs(Number(x.quantity_change||0)),0);
-   const inbound=inside.filter(x=>/receipt|purchase|receive|inbound/i.test(String(x.movement_type))).reduce((n,x)=>n+Math.max(0,Number(x.quantity_change||0)),0);
+   const inbound=receiptMap.get(st.id)||0;
    const countAdjust=inside.filter(x=>String(x.movement_type).toLowerCase()==='count'&&!(Number(x.quantity_before)===0&&!prior.length)).reduce((n,x)=>n+Number(x.quantity_change||0),0);
    const other=inside.filter(x=>!['sale','count'].includes(String(x.movement_type).toLowerCase())&&!/receipt|purchase|receive|inbound/i.test(String(x.movement_type))).reduce((n,x)=>n+Number(x.quantity_change||0),0);
    const expected=opening===null?null:opening+inside.reduce((n,x)=>n+Number(x.quantity_change||0),0);
@@ -2885,7 +2886,7 @@ async function glurUsageLoad(month){
    const last=history[history.length-1]||null,ledgerNow=last?Number(last.quantity_after):null,current=Number(st.quantity);
    const chainBroken=history.some((x,i)=>i>0&&Math.abs(Number(x.quantity_before)-Number(history[i-1].quantity_after))>0.0001);
    const currentMatch=ledgerNow!==null&&Math.abs(ledgerNow-current)<0.0001;
-   const status=chainBroken?'ประวัติขาดช่วง':!history.length?'ไม่มีประวัติ':!currentMatch?'ยอดปัจจุบันไม่ตรงบัญชีเคลื่อนไหว':'ตรงกับบัญชีเคลื่อนไหว';
+   const salesMatch=Math.abs(sale-(ingredientUse.get(st.id)||0))<0.0001;const status=chainBroken?'ประวัติขาดช่วง':!history.length?'ไม่มีประวัติ':!currentMatch?'ยอดปัจจุบันไม่ตรงบัญชีเคลื่อนไหว':!salesMatch?'ยอดตัดขายไม่ตรงกับสูตรส่วนผสม':'ตรงกับบัญชีเคลื่อนไหว';
    return {id:st.id,name:st.name,unit:st.unit,category:glurFinStockCategory(st.name),current,opening,openingSource,receipt:inbound,sale,ingredientSale:ingredientUse.get(st.id)||0,countAdjust,other,expected,checkpoint,checkpointAt,afterCheckpointUse,afterCheckpointNet,ledgerNow,status,historyCount:history.length,hasMonthMovement:inside.length>0};
   });
   rows.sort((a,b)=>a.category.localeCompare(b.category,'th')||a.name.localeCompare(b.name,'th'));
