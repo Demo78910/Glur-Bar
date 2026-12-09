@@ -5,8 +5,9 @@ Audit branch: development/ops-integrity-hardening-20261210
 Audit base: staging/glur-bar-operations-20261206
 
 ## Scope and safety
-- Read-only audit of the current Staging application and Supabase database.
-- No SQL writes, DDL, DML, resets, deletes, or Production operations were performed.
+- Initial inspection was read-only. After confirming the issues, one additive/replace-only migration was applied to Supabase Staging and recorded in migration history.
+- No data rows were reset, deleted, truncated, or overwritten. No Production operations were performed.
+- Applied Staging migration: `20261209195133_glur_integrity_hardening_20261210`.
 - Supabase Staging project: GLUR-BAR-STAGING (`kjgbhvdisgroxoypqytm`), ACTIVE_HEALTHY, PostgreSQL 17.11.
 - Production project: Glur-Bar (`zkicghxgfuybwfnwxlfg`), INACTIVE/paused; not accessed or modified.
 - The current Staging frontend hardcodes the Staging Supabase URL. Do not treat its LIVE shop selector as a connection to the separate Production project.
@@ -39,19 +40,31 @@ Audit base: staging/glur-bar-operations-20261206
 - The mode toggle verifies TEST Owner membership when entering TEST, but does not verify membership in the LIVE shop before switching to LIVE.
 - Required action: make the Staging build TEST-only (or make the environment explicit and fail closed); Production must have a separately configured production build/client. Never show LIVE while still connected to Staging.
 
-### P0 — Business-day cutoff differs between closing and reports
+### RESOLVED IN STAGING — Business-day cutoff differs between closing and reports
+- Applied the canonical 03:00 Bangkok cutoff to `glur_close_business_day` in migration `20261209195133_glur_integrity_hardening_20261210`.
+- Definition read-back confirmed the new expression. Transaction-level testing is still pending.
 - `glur_close_business_day` assigns non-backdated sales using Bangkok calendar date.
 - Monthly/profit reporting derives the business day using Bangkok time minus 3 hours (03:00–02:59 business day).
 - Sales between 00:00 and 02:59 can therefore be assigned to different business dates by closing versus monthly reports.
 - Required action: centralize the Asia/Bangkok 03:00 business-date calculation and use it consistently in closing, daily, weekly, monthly, and reconciliation paths.
 
-### P0 — Custom Cocktail does not write stock movement ledger
+### PARTIALLY RESOLVED IN STAGING — Custom Cocktail stock movement ledger
+- Updated `glur_record_custom_cocktail_v2` to insert one linked `sale` movement per stock ingredient in the same transaction.
+- Updated the RPC to enforce `sales_create` server-side.
+- Read-back confirmed the function definition. Authenticated end-to-end transaction testing is still pending.
+
+### P0 — Custom Cocktail does not write stock movement ledger (historical defect)
 - `glur_record_custom_cocktail_v2` deducts quantities from `glur_stock` and creates sale/ingredient rows.
 - It does not insert corresponding `glur_stock_movements` rows.
 - No stock/sales/receipt trigger was found that would create the missing movements automatically.
 - Required action: write a movement row for every deducted ingredient inside the same transaction, link it to the new sale ID, and test reconciliation.
 
-### P0 — Server-side sales permission enforcement is incomplete
+### PARTIALLY RESOLVED IN STAGING — Server-side sales permission enforcement
+- Updated `glur_record_sale_priced` and `glur_record_custom_cocktail_v2` to call `glur_stock_allowed(p_shop_id, 'sales_create')`.
+- The multi-menu batch RPC delegates each line to `glur_record_sale_priced`, so it inherits the server-side permission check.
+- Direct authenticated RPC testing for a member without `sales_create` is still pending.
+
+### P0 — Server-side sales permission enforcement is incomplete (remaining audit context)
 - `glur_record_sale_priced` and `glur_record_custom_cocktail_v2` check shop membership but do not check the `sales_create` permission.
 - Frontend navigation/control hiding is not a security boundary; a shop member can call exposed RPCs directly.
 - Required action: enforce the permission server-side using the existing permission helper, and verify the role/permission matrix with direct RPC tests.
