@@ -83,6 +83,14 @@ Repository migration file: `supabase/migrations/20261209195757_glur_custom_cockt
 - Verified the legitimate TEST Owner can still read their own permission view, while both functions reject calls when the JWT subject is absent.
 - The generic Supabase SECURITY DEFINER lint warning remains for authenticated-callable routines. These functions require a per-function decision; a blanket revoke would break intended workflows. Continue the review before any Production promotion.
 
+## Reusable TEST regression suite — 2026-12-10
+
+- Added `supabase/tests/glur_test_operations_rollback.sql` as a repeatable, rollback-only operations test.
+- The script dynamically selects a TEST Owner and an active one-stock-ingredient recipe; it does not hardcode a user UUID or depend on a particular recipe name.
+- It verifies receipt idempotency, Quick Sale batch idempotency, Custom Cocktail idempotency, rejection of changed-payload key reuse, stock deductions, profit-report revenue/transaction deltas, daily stock reconciliation, and expected ledger row deltas.
+- Executed the exact committed SQL file against GLUR-BAR-STAGING successfully. All test writes were rolled back before the script returned.
+- This is a database regression probe, not a replacement for browser/iPhone tests or the required seven-day continuity run.
+
 ## Remaining blockers
 
 ### P0 — Environment boundary
