@@ -3901,6 +3901,47 @@ input::placeholder,textarea::placeholder{color:#a69a90!important}
 }
 
 </style>
+
+<script id="GLUR_MONTHLY_REPORT_RELIABILITY_V1">
+/* Ensure monthly cloud reports load only after TEST/LIVE membership is resolved.
+   The report RPC is read-only; this does not write sales, stock, or snapshots. */
+(function(){
+  function refreshMonthlyReportIfVisible(force){
+    if(!currentUser || page!=='reports' || !glurCanAdjust()) return;
+    const input=document.getElementById('reportMonth');
+    const month=(input&&input.value)||glurMonthlySelected||glurThaiBusinessToday().slice(0,7);
+    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    if(glurMonthlyBusy) return;
+    if(force || !glurMonthlyData || glurMonthlyData.month!==month){
+      glurMonthlyLoad(month);
+    }
+  }
+
+  const priorAccess=glurLoadAdjustmentAccess;
+  glurLoadAdjustmentAccess=async function(...args){
+    const result=await priorAccess.apply(this,args);
+    refreshMonthlyReportIfVisible(true);
+    return result;
+  };
+
+  const priorPermissions=glurLoadMyPermissions;
+  glurLoadMyPermissions=async function(...args){
+    const result=await priorPermissions.apply(this,args);
+    refreshMonthlyReportIfVisible(false);
+    return result;
+  };
+
+  const priorSetPage=setPage;
+  setPage=function(p){
+    priorSetPage(p);
+    if(p==='reports') refreshMonthlyReportIfVisible(true);
+  };
+
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden) refreshMonthlyReportIfVisible(true);
+  });
+})();
+</script>
 </body>
 </html>
 
