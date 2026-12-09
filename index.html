@@ -534,17 +534,57 @@ input,select,textarea{border-radius:12px!important;min-height:46px;font-size:16p
 })();
 </script>
 <script>
-const SUPABASE_URL =
-  "https://kjgbhvdisgroxoypqytm.supabase.co";
-const GLUR_EXPECTED_SUPABASE_PROJECT_ID = "kjgbhvdisgroxoypqytm";
-if (!SUPABASE_URL.startsWith("https://" + GLUR_EXPECTED_SUPABASE_PROJECT_ID + ".supabase.co")) {
-  throw new Error("GLUR TEST environment identity mismatch — all writes blocked");
+const GLUR_ENVIRONMENTS = Object.freeze({
+  TEST: {
+    projectId: "kjgbhvdisgroxoypqytm",
+    url: "https://kjgbhvdisgroxoypqytm.supabase.co",
+    key: "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM",
+    shopId: "e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af"
+  },
+  LIVE: {
+    projectId: "zkicghxgfuybwfnwxlfg",
+    url: "https://zkicghxgfuybwfnwxlfg.supabase.co",
+    key: "sb_publishable_rbvnWD6TtzMqjxhWi49ZjQ_IggouNp2",
+    shopId: "bdd83213-8d38-42d7-bd35-835506dc25ac"
+  }
+});
+function glurReadSelectedEnvironment() {
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try {
+      const value = storage.getItem("glur_selected_mode");
+      if (value === "TEST" || value === "LIVE") return value;
+    } catch (_) {}
+  }
+  return "TEST";
 }
-const SUPABASE_KEY =
-  "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM";
+const GLUR_ENVIRONMENT = glurReadSelectedEnvironment();
+const GLUR_ACTIVE_CONFIG = GLUR_ENVIRONMENTS[GLUR_ENVIRONMENT];
+const SUPABASE_URL = GLUR_ACTIVE_CONFIG.url;
+const GLUR_EXPECTED_SUPABASE_PROJECT_ID = GLUR_ACTIVE_CONFIG.projectId;
+const SUPABASE_KEY = GLUR_ACTIVE_CONFIG.key;
+const GLUR_LIVE_SHOP_ID = GLUR_ENVIRONMENTS.LIVE.shopId;
+const GLUR_TEST_SHOP_ID = GLUR_ENVIRONMENTS.TEST.shopId;
+const GLUR_SHOP_ID = GLUR_ACTIVE_CONFIG.shopId;
+const glurSupabaseUrl = new URL(SUPABASE_URL);
+if (
+  glurSupabaseUrl.protocol !== "https:" ||
+  glurSupabaseUrl.hostname !== GLUR_EXPECTED_SUPABASE_PROJECT_ID + ".supabase.co" ||
+  !SUPABASE_KEY.startsWith("sb_publishable_") ||
+  !GLUR_SHOP_ID
+) {
+  throw new Error("GLUR environment identity mismatch — all writes blocked");
+}
 const glurSupabase = window.supabase.createClient(
   SUPABASE_URL,
-  SUPABASE_KEY
+  SUPABASE_KEY,
+  {
+    auth: {
+      storageKey: "sb-" + GLUR_EXPECTED_SUPABASE_PROJECT_ID + "-auth-token",
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
 );
 'use strict';
 // Legacy local data is intentionally not loaded or written. Cloud is the source of truth.
@@ -900,8 +940,9 @@ function showForgotPassword(){
 function authScreen(message='',isError=false){
   document.getElementById('glurAccount').classList.add('hidden');
   document.getElementById('nav').classList.add('hidden');
-  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">STAGING · OWNER ACCESS</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">ระบบทดลอง GLUR.BAR · บัญชีผู้ดูแลที่อนุญาตเท่านั้น · ข้อมูลแยกจาก Production</div></div></div>`;
+  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'ฐานข้อมูลทดลอง แยกจาก LIVE':'ฐานข้อมูล LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
   document.getElementById('forgotPasswordBtn').onclick=showForgotPassword;
+  if(GLUR_ENVIRONMENT==='LIVE')document.getElementById('authSignup').hidden=true;
   document.getElementById('authSignup').onclick=async()=>{
     const form=document.getElementById('authForm');
     const d=new FormData(form);
@@ -3187,24 +3228,33 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
 #recipeCloudForm .glur-recipe-ingredient>.glur-ingredient-bottom>button{display:block!important;flex:0 0 50px!important;width:50px!important;min-width:50px!important;min-height:48px!important;box-sizing:border-box!important;padding:8px!important}
 </style>
 <script>
-// Staging safety: this build is TEST-only. LIVE switching is intentionally unavailable.
+// Explicit TEST/LIVE selector. Each environment has its own Supabase URL and auth storage.
 (function(){
- const bar=document.createElement('div');bar.id='glurModeBar';
- bar.innerHTML='<strong id="glurModeLabel">🧪 TEST · ฐานข้อมูลทดลองแยกจาก LIVE</strong>';
+ const bar=document.createElement('div');
+ bar.id='glurModeBar';
+ bar.innerHTML='<strong id="glurModeLabel"></strong><button id="glurModeToggle" type="button"></button>';
  const account=document.getElementById('glurAccount');
  if(account)account.insertAdjacentElement('afterend',bar);
+ else document.body.insertAdjacentElement('afterbegin',bar);
  function paint(){
-  document.body.classList.add('glur-test-mode');
+  document.body.classList.toggle('glur-test-mode',GLUR_ENVIRONMENT==='TEST');
   const label=document.getElementById('glurModeLabel');
-  if(label)label.textContent='🧪 TEST · ฐานข้อมูลทดลองแยกจาก LIVE';
-  bar.style.display='block';
+  const toggle=document.getElementById('glurModeToggle');
+  if(label)label.textContent=GLUR_ENVIRONMENT==='TEST'?'🧪 TEST · ฐานข้อมูลทดลอง':'🔴 LIVE · ข้อมูลธุรกิจจริง';
+  if(toggle)toggle.textContent=GLUR_ENVIRONMENT==='TEST'?'ไป LIVE':'กลับ TEST';
+  bar.style.display='flex';
  }
+ document.getElementById('glurModeToggle').addEventListener('click',()=>{
+  const next=GLUR_ENVIRONMENT==='TEST'?'LIVE':'TEST';
+  try{localStorage.setItem('glur_selected_mode',next)}catch(_){}
+  try{sessionStorage.setItem('glur_selected_mode',next)}catch(_){}
+  window.location.reload();
+ });
  window.glurPaintMode=paint;
  const previousAuth=showAuthenticated;
  showAuthenticated=function(user){previousAuth(user);paint()};
  paint();
-})();
-</script>
+})();</script>
 
 <script>
 /* GLUR BAR: visibility/access layer. Database RLS/RPC remain the security boundary. */
