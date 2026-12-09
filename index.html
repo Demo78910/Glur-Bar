@@ -2832,53 +2832,112 @@ function renderGlurClosingReport(){
 let glurUsageMonth='2026-10',glurUsageData=null,glurUsageBusy=false,glurUsageError='';
 async function glurUsageLoad(month){
  if(!glurCanAdjust())throw Error('ไม่มีสิทธิ์ดูรายงาน');
- if(!/^\d{4}-\d{2}$/.test(month))throw Error('เดือนที่เลือกไม่ถูกต้อง');
+ if(!/^\\d{4}-\\d{2}$/.test(month))throw Error('เดือนที่เลือกไม่ถูกต้อง');
  glurUsageMonth=month;glurUsageBusy=true;glurUsageError='';render();
  try{
   const start=month+'-01',end=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10);
-  const [stocks,receipts,sales,closings]=await Promise.all([
-   glurSupabase.from('glur_stock').select('id,name,unit,quantity,category,subcategory').eq('shop_id',GLUR_SHOP_ID).limit(1000),
-   glurSupabase.from('glur_stock_receipts').select('stock_id,quantity,received_at').eq('shop_id',GLUR_SHOP_ID).gte('received_at',start+'T00:00:00+07:00').lt('received_at',end+'T00:00:00+07:00').limit(10000),
-   glurSupabase.from('glur_sales').select('id,sold_at,quantity_sold,note').eq('shop_id',GLUR_SHOP_ID).gte('sold_at',start+'T00:00:00+07:00').lt('sold_at',end+'T00:00:00+07:00').limit(10000),
-   glurSupabase.from('glur_daily_closings').select('id,business_date,session_no').eq('shop_id',GLUR_SHOP_ID).gte('business_date',start).lt('business_date',end).limit(1000)
+  const shop=GLUR_SHOP_ID;
+  const [stocks,movements,receipts,sales,closings]=await Promise.all([
+   glurFinReadAll(()=>glurSupabase.from('glur_stock').select('id,name,unit,quantity,category,subcategory,is_active').eq('shop_id',shop).order('name')),
+   glurFinReadAll(()=>glurSupabase.from('glur_stock_movements').select('id,stock_id,movement_type,quantity_before,quantity_change,quantity_after,reason,reference_id,created_at,cost_per_unit_snapshot').eq('shop_id',shop).lt('created_at',end+'T00:00:00+07:00').order('created_at').order('id')),
+   glurFinReadAll(()=>glurSupabase.from('glur_stock_receipts').select('id,stock_id,quantity,total_cost,received_at,receipt_kind,supplier,note').eq('shop_id',shop).gte('received_at',start+'T00:00:00+07:00').lt('received_at',end+'T00:00:00+07:00').order('received_at')),
+   glurFinReadAll(()=>glurSupabase.from('glur_sales').select('id,sold_at,is_backdated,backdated_business_date,recipe_name,quantity_sold,note').eq('shop_id',shop).lt('sold_at',end+'T00:00:00+07:00').order('sold_at')),
+   glurFinReadAll(()=>glurSupabase.from('glur_daily_closings').select('id,business_date,session_no').eq('shop_id',shop).lt('business_date',end).order('business_date').order('session_no'))
   ]);
-  for(const result of [stocks,receipts,sales,closings])if(result.error)throw result.error;
-  const ids=(sales.data||[]).map(x=>x.id),closingIds=(closings.data||[]).map(x=>x.id);
+  if(shop!==GLUR_SHOP_ID)throw Error('โหมดร้านเปลี่ยนระหว่างโหลดรายงาน กรุณาโหลดใหม่');
+  const saleIds=sales.map(x=>x.id),closingIds=closings.map(x=>x.id);
   let ingredients=[],snapshots=[];
-  for(let i=0;i<ids.length;i+=150){const result=await glurSupabase.from('glur_sale_ingredients').select('sale_id,stock_id,quantity_used').in('sale_id',ids.slice(i,i+150)).limit(10000);if(result.error)throw result.error;ingredients.push(...(result.data||[]))}
-  for(let i=0;i<closingIds.length;i+=150){const result=await glurSupabase.from('glur_test_closing_stock_snapshots').select('closing_id,stock_id,quantity').eq('shop_id',GLUR_SHOP_ID).in('closing_id',closingIds.slice(i,i+150)).limit(10000);if(result.error)throw result.error;snapshots.push(...(result.data||[]))}
-  const saleMap=new Map((sales.data||[]).map(x=>[x.id,x]));
-  const usage=new Map(),received=new Map();
-  for(const row of ingredients){const sale=saleMap.get(row.sale_id);if(!sale)continue;const k=row.stock_id;usage.set(k,(usage.get(k)||0)+Number(row.quantity_used||0))}
-  for(const row of receipts.data||[])received.set(row.stock_id,(received.get(row.stock_id)||0)+Number(row.quantity||0));
-  const byClosing=new Map((closings.data||[]).map(x=>[x.id,x]));
-  const sorted=(closings.data||[]).slice().sort((a,b)=>a.business_date.localeCompare(b.business_date)||Number(a.session_no)-Number(b.session_no));
-  const first=sorted[0],last=sorted[sorted.length-1];
-  const snapshotMap=id=>new Map(snapshots.filter(x=>x.closing_id===id).map(x=>[x.stock_id,Number(x.quantity)]));
-  const opening=first?snapshotMap(first.id):new Map(),ending=last?snapshotMap(last.id):new Map();
-  const rows=(stocks.data||[]).map(x=>({name:x.name,unit:x.unit,category:glurFinStockCategory(x.name),sold:usage.get(x.id)||0,received:received.get(x.id)||0,opening:opening.has(x.id)?opening.get(x.id):null,ending:ending.has(x.id)?ending.get(x.id):null}));
+  for(let i=0;i<saleIds.length;i+=150){const q=await glurFinReadAll(()=>glurSupabase.from('glur_sale_ingredients').select('sale_id,stock_id,quantity_used').eq('shop_id',shop).in('sale_id',saleIds.slice(i,i+150)));ingredients.push(...q)}
+  for(let i=0;i<closingIds.length;i+=150){const q=await glurFinReadAll(()=>glurSupabase.from('glur_test_closing_stock_snapshots').select('closing_id,stock_id,quantity,captured_at').eq('shop_id',shop).in('closing_id',closingIds.slice(i,i+150)));snapshots.push(...q)}
+  const startMs=Date.parse(start+'T00:00:00+07:00'),endMs=Date.parse(end+'T00:00:00+07:00');
+  const dayOfSale=x=>{if(x.is_backdated&&x.backdated_business_date)return x.backdated_business_date;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date(x.sold_at)).map(p=>[p.type,p.value]));let d=parts.year+'-'+parts.month+'-'+parts.day;if(Number(parts.hour)<3)d=glurCRShift(d,-1);return d};
+  const saleMap=new Map(sales.map(x=>[x.id,x]));
+  const ingredientUse=new Map();
+  for(const x of ingredients){const sale=saleMap.get(x.sale_id);if(!sale||dayOfSale(sale)<start||dayOfSale(sale)>=month+'-99')continue;ingredientUse.set(x.stock_id,(ingredientUse.get(x.stock_id)||0)+Number(x.quantity_used||0))}
+  const snapshotRows=snapshots.map(x=>({...x,at:Date.parse(x.captured_at||'')}));
+  const closingMap=new Map(closings.map(x=>[x.id,x]));
+  const rows=stocks.map(st=>{
+   const history=movements.filter(x=>x.stock_id===st.id).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||String(a.id).localeCompare(String(b.id)));
+   const prior=history.filter(x=>Date.parse(x.created_at)<startMs),inside=history.filter(x=>Date.parse(x.created_at)>=startMs&&Date.parse(x.created_at)<endMs);
+   const priorLast=prior[prior.length-1]||null;
+   const monthCount=inside.filter(x=>String(x.movement_type).toLowerCase()==='count');
+   const latestCount=monthCount[monthCount.length-1]||null;
+   const anchor=latestCount||priorLast;
+   let opening=priorLast?Number(priorLast.quantity_after):null;
+   let openingSource=priorLast?'movement':'';
+   if(opening===null){
+    const priorSnaps=snapshotRows.filter(x=>x.stock_id===st.id&&closingMap.has(x.closing_id)&&x.at<startMs).sort((a,b)=>a.at-b.at);
+    const snap=priorSnaps[priorSnaps.length-1];
+    if(snap){opening=Number(snap.quantity);openingSource='closing_snapshot'}
+   }
+   const sale=inside.filter(x=>String(x.movement_type).toLowerCase()==='sale').reduce((n,x)=>n+Math.abs(Number(x.quantity_change||0)),0);
+   const inbound=inside.filter(x=>/receipt|purchase|receive|inbound/i.test(String(x.movement_type))).reduce((n,x)=>n+Math.max(0,Number(x.quantity_change||0)),0);
+   const countAdjust=inside.filter(x=>String(x.movement_type).toLowerCase()==='count').reduce((n,x)=>n+Number(x.quantity_change||0),0);
+   const other=inside.filter(x=>!['sale','count'].includes(String(x.movement_type).toLowerCase())&&!/receipt|purchase|receive|inbound/i.test(String(x.movement_type))).reduce((n,x)=>n+Number(x.quantity_change||0),0);
+   const expected=opening===null?null:opening+inside.reduce((n,x)=>n+Number(x.quantity_change||0),0);
+   let checkpoint=null,checkpointAt='',afterCheckpointUse=null,afterCheckpointNet=null;
+   if(latestCount){
+    checkpoint=Number(latestCount.quantity_after);checkpointAt=latestCount.created_at;
+    const after=inside.filter(x=>Date.parse(x.created_at)>Date.parse(latestCount.created_at));
+    afterCheckpointUse=after.filter(x=>String(x.movement_type).toLowerCase()==='sale').reduce((n,x)=>n+Math.abs(Number(x.quantity_change||0)),0);
+    afterCheckpointNet=after.reduce((n,x)=>n+Number(x.quantity_change||0),0);
+   }
+   const last=history[history.length-1]||null,ledgerNow=last?Number(last.quantity_after):null,current=Number(st.quantity);
+   const chainBroken=history.some((x,i)=>i>0&&Math.abs(Number(x.quantity_before)-Number(history[i-1].quantity_after))>0.0001);
+   const currentMatch=ledgerNow!==null&&Math.abs(ledgerNow-current)<0.0001;
+   const status=chainBroken?'ประวัติขาดช่วง':!history.length?'ไม่มีประวัติ':!currentMatch?'ยอดปัจจุบันไม่ตรงบัญชีเคลื่อนไหว':'ตรงกับบัญชีเคลื่อนไหว';
+   return {id:st.id,name:st.name,unit:st.unit,category:glurFinStockCategory(st.name),current,opening,openingSource,receipt:inbound,sale,ingredientSale:ingredientUse.get(st.id)||0,countAdjust,other,expected,checkpoint,checkpointAt,afterCheckpointUse,afterCheckpointNet,ledgerNow,status,historyCount:history.length,hasMonthMovement:inside.length>0};
+  });
   rows.sort((a,b)=>a.category.localeCompare(b.category,'th')||a.name.localeCompare(b.name,'th'));
-  glurUsageData={rows,month,start,end,first:first?.business_date||'',last:last?.business_date||'',salesCount:ids.length,trackedSales:new Set(ingredients.map(x=>x.sale_id)).size,simulatedSales:(sales.data||[]).filter(x=>String(x.note||'').startsWith('GLUR_SIM_30DAY_')).length,receiptCount:(receipts.data||[]).length,closingCount:sorted.length};
+  const movementRows=movements.filter(x=>Date.parse(x.created_at)>=startMs&&Date.parse(x.created_at)<endMs);
+  const baselineKnown=rows.filter(x=>x.opening!==null).length;
+  const reconciled=rows.filter(x=>x.status==='ตรงกับบัญชีเคลื่อนไหว').length;
+  glurUsageData={rows,month,start,end,shop,movementCount:movementRows.length,receiptCount:receipts.length,salesCount:sales.filter(x=>dayOfSale(x)>=start&&dayOfSale(x)<month+'-99').length,ingredientLines:ingredients.length,baselineKnown,reconciled,stockCount:stocks.length,receipts};
  }catch(e){glurUsageError=e.message||String(e);glurUsageData=null}
  finally{glurUsageBusy=false;render()}
 }
 function glurUsageCSV(){
  const d=glurUsageData;if(!d)return;
  const quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
- const rows=[['หมวด','วัตถุดิบ','หน่วย','ใช้จากการขายที่มีบันทึก','รับเข้า','สต๊อก Snapshot ต้นช่วง','สต๊อก Snapshot ปลายช่วง'],...d.rows.map(x=>[x.category,x.name,x.unit,x.sold,x.received,x.opening,x.ending])];
- const csv='\ufeff'+rows.map(x=>x.map(quote).join(',')).join('\r\n');
- const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_Monthly_Usage_'+d.month+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+ const rows=[['หมวด','วัตถุดิบ','หน่วย','ยอดยกมาต้นเดือน','รับเข้า (Movement)','ใช้จากการตัดขาย','ปรับยอดตรวจนับสุทธิ','ปรับอื่นสุทธิ','ยอดสิ้นเดือนคำนวณ','ยอดคงเหลือปัจจุบัน','ยอดล่าสุดใน Movement','สถานะตรวจสอบ','จุดตรวจนับในเดือน','ใช้หลังตรวจนับ'],...d.rows.map(x=>[x.category,x.name,x.unit,x.opening,x.receipt,x.sale,x.countAdjust,x.other,x.expected,x.current,x.ledgerNow,x.status,x.checkpoint===null?'':x.checkpoint,x.afterCheckpointUse===null?'':x.afterCheckpointUse])];
+ const csv='\ufeff'+rows.map(x=>x.map(quote).join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_Stock_Ledger_'+d.month+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+async function glurUsagePNG(){
+ const d=glurUsageData;if(!d)throw Error('กรุณาโหลดรายงานก่อน');
+ const fmt=n=>n===null||n===undefined?'ไม่มีหลักฐาน':Number(n).toLocaleString('th-TH',{maximumFractionDigits:3});
+ const lines=d.rows.filter(x=>x.hasMonthMovement||x.opening!==null||x.historyCount).map(x=>x);
+ const width=1400,pad=58,rowH=72,headerH=240,footerH=125,canvas=document.createElement('canvas');
+ const height=headerH+lines.length*rowH+footerH;canvas.width=width;canvas.height=Math.max(height,500);
+ const c=canvas.getContext('2d');if(!c)throw Error('สร้างภาพไม่สำเร็จ');
+ c.fillStyle='#f7f3ef';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#4a2818';c.fillRect(0,0,width,178);
+ c.fillStyle='#f3b47d';c.font='bold 32px sans-serif';c.fillText('GLUR BAR',pad,55);
+ c.fillStyle='#fff';c.font='bold 40px sans-serif';c.fillText('รายงานบัญชีเคลื่อนไหวสต็อกรายเดือน',pad,112);
+ c.fillStyle='#f4d9c6';c.font='24px sans-serif';c.fillText(d.month+' · '+(d.shop===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),pad,153);
+ c.fillStyle='#35271f';c.font='bold 22px sans-serif';c.fillText('วัตถุดิบ '+d.stockCount+' รายการ · มีประวัติ '+d.rows.filter(x=>x.historyCount).length+' รายการ · ยอดยกมาที่มีหลักฐาน '+d.baselineKnown+' รายการ',pad,218);
+ const cols=[pad,pad+320,pad+455,pad+590,pad+725,pad+860,pad+995,pad+1130];
+ c.fillStyle='#eadbce';c.fillRect(pad,245,width-pad*2,58);c.fillStyle='#4a2818';c.font='bold 17px sans-serif';
+ ['วัตถุดิบ','ยกมา','รับเข้า','ใช้ขาย','ปรับสุทธิ','คำนวณปลายเดือน','คงเหลือปัจจุบัน','ผลตรวจ'].forEach((v,i)=>c.fillText(v,cols[i]+5,281));
+ let y=303;
+ lines.forEach((x,i)=>{if(i%2===0){c.fillStyle='#fff';c.fillRect(pad,y-34,width-pad*2,rowH)}c.fillStyle='#35271f';c.font='18px sans-serif';c.fillText(x.name,cols[0]+5,y,305);const vals=[fmt(x.opening),fmt(x.receipt),fmt(x.sale),fmt(x.countAdjust+x.other),fmt(x.expected),fmt(x.current),x.status];vals.forEach((v,j)=>{c.font=j===6?'bold 15px sans-serif':'18px sans-serif';c.fillText(v,cols[j+1]+5,y,130)});y+=rowH});
+ c.fillStyle='#f3e6da';c.fillRect(pad,y+8,width-pad*2,100);c.fillStyle='#795a45';c.font='18px sans-serif';
+ c.fillText('วิธีอ่าน: ยกมาต้นเดือนแสดงเฉพาะเมื่อมี Movement / Snapshot ก่อนเดือนนั้น · ไม่มีหลักฐานจะแสดง “ไม่มีหลักฐาน” ไม่แทนด้วยยอดปัจจุบัน',pad+18,y+42,width-pad*2-36);
+ c.fillText('ยอดคงเหลือปัจจุบันเทียบกับ Movement ล่าสุด · การตรวจนับระหว่างเดือนเป็นจุดตั้งต้นเฉพาะหลังเวลาตรวจนับ ไม่ใช่ยอดต้นเดือน',pad+18,y+75,width-pad*2-36);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+ const result=await glurDeliverPng(blob,'GLUR_'+(d.shop===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_Stock_Ledger_'+d.month+'.png','GLUR BAR · บัญชีเคลื่อนไหวสต็อกรายเดือน');
+ if(result==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือบันทึกรูปภาพ');else if(result==='downloaded')toast('ดาวน์โหลดภาพบัญชีสต็อกแล้ว');
 }
 function renderGlurUsage(){
  if(!glurCanAdjust()){setPage('dashboard');return}
- const d=glurUsageData,fmt=x=>Number(x||0).toLocaleString('th-TH',{maximumFractionDigits:2});
+ const d=glurUsageData,fmt=x=>x===null||x===undefined?'—':Number(x).toLocaleString('th-TH',{maximumFractionDigits:3});
  const grouped=new Map();if(d)for(const x of d.rows){if(!grouped.has(x.category))grouped.set(x.category,[]);grouped.get(x.category).push(x)}
- const groups=Array.from(grouped,([category,items])=>'<div class="card"><h3>'+esc(category)+' ('+items.length+' รายการ)</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:630px"><thead><tr><th style="text-align:left">วัตถุดิบ</th><th>ใช้จากยอดขาย</th><th>รับเข้า</th><th>ต้นช่วง</th><th>ปลายช่วง</th></tr></thead><tbody>'+items.map(x=>'<tr style="border-top:1px solid #45372f"><td style="padding:10px 4px">'+esc(x.name)+'</td><td style="text-align:right">'+fmt(x.sold)+' '+esc(x.unit)+'</td><td style="text-align:right">'+fmt(x.received)+' '+esc(x.unit)+'</td><td style="text-align:right">'+(x.opening===null?'—':fmt(x.opening))+'</td><td style="text-align:right">'+(x.ending===null?'—':fmt(x.ending))+'</td></tr>').join('')+'</tbody></table></div></div>').join('');
- shell('สรุปการใช้วัตถุดิบประจำเดือน',`<div class="hint">ดูว่าเดือนนี้ใช้วัตถุดิบอะไรไปเท่าไร แยกหมวดอย่างชัดเจน · อ่านข้อมูลอย่างเดียว ไม่ตัดสต๊อก</div><div class="card"><form id="glurUsageForm" class="stack"><label>เลือกเดือน</label><input type="month" name="month" value="${esc(glurUsageMonth)}" required><button class="btn full" type="submit" ${glurUsageBusy?'disabled':''}>${glurUsageBusy?'กำลังคำนวณ…':'ดูสรุปเดือนนี้'}</button></form></div>${glurUsageError?'<div class="hint warn">'+esc(glurUsageError)+'</div>':''}${d?`<div class="grid">${metric('วัตถุดิบทั้งหมด',d.rows.length+' รายการ')}${metric('รายการขาย',d.salesCount+' รายการ')}${metric('รายการขายที่มีหลักฐานตัดสต๊อก',d.trackedSales+' รายการ')}${metric('จำนวนครั้งรับสินค้า',d.receiptCount+' รายการ')}</div><div class="hint warn">ข้อควรระวัง: มีรายการขายจำลอง ${d.simulatedSales} รายการ ซึ่งอาจไม่มีบันทึกการใช้วัตถุดิบ · ตัวเลข “ใช้จากยอดขาย” จึงเป็นยอดที่มีหลักฐานบันทึกเท่านั้น ไม่ใช่ยอดใช้จริงทั้งหมด และยังไม่รวม Prebatch/ของเสียที่ไม่มีบันทึกแยก · Snapshot ต้นช่วง ${esc(d.first||'ไม่มี')} / ปลายช่วง ${esc(d.last||'ไม่มี')} ไม่ใช่ยอดตรวจนับที่ยืนยันแล้ว</div><button id="glurUsageCSV" class="btn secondary full">↓ ดาวน์โหลดสรุปการใช้วัตถุดิบ (.csv)</button>${groups}`:'<div class="hint">เลือกเดือนแล้วกดดูสรุป</div>'}<button id="glurUsageBack" class="btn secondary full">กลับหน้ารายงานปิดยอด</button>`);
+ const groups=Array.from(grouped,([category,items])=>'<div class="card"><h3>'+esc(category)+' ('+items.length+' รายการ)</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:980px"><thead><tr><th style="text-align:left">วัตถุดิบ</th><th>ยกมาต้นเดือน</th><th>รับเข้า</th><th>ใช้ขาย</th><th>ปรับตรวจนับ</th><th>ปรับอื่น</th><th>คำนวณปลายเดือน</th><th>คงเหลือปัจจุบัน</th><th>ตรวจสอบ</th></tr></thead><tbody>'+items.map(x=>'<tr style="border-top:1px solid #45372f"><td style="padding:10px 4px">'+esc(x.name)+'<small class="muted" style="display:block">'+esc(x.unit)+'</small></td><td style="text-align:right">'+fmt(x.opening)+'</td><td style="text-align:right">'+fmt(x.receipt)+'</td><td style="text-align:right">'+fmt(x.sale)+'</td><td style="text-align:right">'+fmt(x.countAdjust)+'</td><td style="text-align:right">'+fmt(x.other)+'</td><td style="text-align:right">'+fmt(x.expected)+'</td><td style="text-align:right">'+fmt(x.current)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table></div></div>').join('');
+ shell('บัญชีเคลื่อนไหวสต็อกรายเดือน',`<div class="hint">ยึด glur_stock_movements เป็นบัญชีหลักของการเปลี่ยนแปลงสต็อก · ไม่ใช้ยอดคงเหลือปัจจุบันแทนยอดต้นเดือน · ไม่สร้างประวัติย้อนหลัง</div><div class="card"><form id="glurUsageForm" class="stack"><label>เลือกเดือน</label><input type="month" name="month" value="${esc(glurUsageMonth)}" required><button class="btn full" type="submit" ${glurUsageBusy?'disabled':''}>${glurUsageBusy?'กำลังตรวจสอบ…':'โหลดบัญชีสต็อกประจำเดือน'}</button></form></div>${glurUsageError?'<div class="hint warn">'+esc(glurUsageError)+'</div>':''}${d?`<div class="grid">${metric('วัตถุดิบทั้งหมด',d.stockCount+' รายการ')}${metric('มีประวัติ Movement',d.rows.filter(x=>x.historyCount).length+' รายการ')}${metric('มีหลักฐานยอดยกมาต้นเดือน',d.baselineKnown+' รายการ')}${metric('ตรงกับ Movement ล่าสุด',d.reconciled+' รายการ')}</div><div class="hint warn">เดือน ${esc(d.month)} · Movement ในเดือน ${d.movementCount} รายการ · รับเข้าที่บันทึก ${d.receiptCount} รายการ · รายการขาย ${d.salesCount} รายการ · รายการส่วนผสมขาย ${d.ingredientLines} บรรทัด. ยอดยกมาแสดงเฉพาะเมื่อมีประวัติก่อนเดือนนั้นหรือ Snapshot ปิดยอดก่อนเดือนนั้น. หากไม่มีหลักฐานจะแสดง —. จุดตรวจนับภายในเดือนใช้ยืนยันยอดหลังเวลาตรวจนับเท่านั้น ไม่ใช่ยอดต้นเดือน.</div><button id="glurUsagePNG" class="btn full">🖼️ แชร์ / บันทึกภาพบัญชีสต็อกรายเดือน</button><button id="glurUsageCSV" class="btn secondary full">↓ ดาวน์โหลดบัญชีสต็อก (.csv)</button>${groups}`:'<div class="hint">เลือกเดือนแล้วกดโหลดรายงาน</div>'}<button id="glurUsageBack" class="btn secondary full">กลับหน้ารายงานปิดยอด</button>`);
  document.getElementById('glurUsageForm').onsubmit=e=>{e.preventDefault();glurUsageLoad(e.target.elements.month.value)};
  document.getElementById('glurUsageBack').onclick=()=>setPage('closing-report');
  const exportBtn=document.getElementById('glurUsageCSV');if(exportBtn)exportBtn.onclick=glurUsageCSV;
+ const pngBtn=document.getElementById('glurUsagePNG');if(pngBtn)pngBtn.onclick=async()=>{pngBtn.disabled=true;try{await glurUsagePNG()}catch(e){toast('สร้างภาพไม่สำเร็จ: '+(e.message||e))}finally{pngBtn.disabled=false}};
 }
+
 const glurCRPriorRender=render;
 render=function(){if(!currentUser)return;if(page==='closing-report'){renderGlurClosingReport();return}if(page==='monthly-usage'){renderGlurUsage();return}glurCRPriorRender()};
 const glurCRPriorSetPage=setPage;
