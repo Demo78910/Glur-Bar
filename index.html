@@ -534,22 +534,65 @@ input,select,textarea{border-radius:12px!important;min-height:46px;font-size:16p
 })();
 </script>
 <script>
-const SUPABASE_URL =
-  "https://kjgbhvdisgroxoypqytm.supabase.co";
-const SUPABASE_KEY =
-  "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM";
+const GLUR_ENVIRONMENTS = Object.freeze({
+  TEST: {
+    projectId: "kjgbhvdisgroxoypqytm",
+    url: "https://kjgbhvdisgroxoypqytm.supabase.co",
+    key: "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM",
+    shopId: "e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af"
+  },
+  LIVE: {
+    projectId: "zkicghxgfuybwfnwxlfg",
+    url: "https://zkicghxgfuybwfnwxlfg.supabase.co",
+    key: "sb_publishable_rbvnWD6TtzMqjxhWi49ZjQ_IggouNp2",
+    shopId: "bdd83213-8d38-42d7-bd35-835506dc25ac"
+  }
+});
+function glurReadSelectedEnvironment() {
+  try {
+    const sessionValue = window.sessionStorage.getItem("glur_selected_mode");
+    if (sessionValue === "TEST" || sessionValue === "LIVE") return sessionValue;
+  } catch (_) {}
+  try {
+    const localValue = window.localStorage.getItem("glur_selected_mode");
+    if (localValue === "TEST" || localValue === "LIVE") return localValue;
+  } catch (_) {}
+  return "TEST";
+}
+const GLUR_ENVIRONMENT = glurReadSelectedEnvironment();
+const GLUR_ACTIVE_CONFIG = GLUR_ENVIRONMENTS[GLUR_ENVIRONMENT];
+const SUPABASE_URL = GLUR_ACTIVE_CONFIG.url;
+const GLUR_EXPECTED_SUPABASE_PROJECT_ID = GLUR_ACTIVE_CONFIG.projectId;
+const SUPABASE_KEY = GLUR_ACTIVE_CONFIG.key;
+const GLUR_LIVE_SHOP_ID = GLUR_ENVIRONMENTS.LIVE.shopId;
+const GLUR_TEST_SHOP_ID = GLUR_ENVIRONMENTS.TEST.shopId;
+const GLUR_SHOP_ID = GLUR_ACTIVE_CONFIG.shopId;
+const glurSupabaseUrl = new URL(SUPABASE_URL);
+if (
+  glurSupabaseUrl.protocol !== "https:" ||
+  glurSupabaseUrl.hostname !== GLUR_EXPECTED_SUPABASE_PROJECT_ID + ".supabase.co" ||
+  !SUPABASE_KEY.startsWith("sb_publishable_") ||
+  !GLUR_SHOP_ID
+) {
+  throw new Error("GLUR environment identity mismatch — all writes blocked");
+}
 const glurSupabase = window.supabase.createClient(
   SUPABASE_URL,
-  SUPABASE_KEY
+  SUPABASE_KEY,
+  {
+    auth: {
+      storageKey: "sb-" + GLUR_EXPECTED_SUPABASE_PROJECT_ID + "-auth-token",
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
 );
 'use strict';
 // Legacy local data is intentionally not loaded or written. Cloud is the source of truth.
 const blank=()=>({stock:[],recipes:[],sales:[],receipts:[],expenses:[]});
 let db=blank(),page='dashboard';
-const GLUR_LIVE_SHOP_ID='bdd83213-8d38-42d7-bd35-835506dc25ac';
-const GLUR_TEST_SHOP_ID='e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af';
 let glurModeDeveloper=false;
-let GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
 let cloudStock=[],cloudReady=false,cloudError='';
 
 function loadDB(){return blank()}
@@ -727,7 +770,7 @@ async function glurOpenUsageReview(){
 function renderStock(){
  if(!cloudReady){shell('สต๊อกออนไลน์',`<div class="card">${cloudError?`<div class="warn">${esc(cloudError)}</div><button class="btn" onclick="loadCloudStock()">ลองใหม่</button>`:'กำลังโหลดสต๊อกจาก Supabase…'}</div>`);return}
  shell('สต๊อกออนไลน์ · GLUR BAR',`<div class="card">${glurAdjustRole==='owner'||glurMyPermissions.stock_use!==false?`<button class="btn secondary" id="openManualConsumption" onclick="renderManualConsumption()">ตัดใช้วัตถุดิบจริง · ผลไม้ / ของแต่งแก้ว</button>`:''}${['owner','manager'].includes(glurAdjustRole)?`<button class="btn secondary" style="margin-top:8px" onclick="glurOpenUsageReview()">ตรวจสอบ / แก้ไขการใช้วัตถุดิบ</button>`:''}</div><div class="hint">ข้อมูลสต๊อกในหน้านี้บันทึกบน Supabase และใช้ร่วมกันทุกอุปกรณ์ที่มีสิทธิ์เข้าถึงร้าน · ข้อมูลสต๊อกเดิมในเบราว์เซอร์ไม่ได้ถูกนำเข้าอัตโนมัติ</div><div class="card"><div class="row between"><strong>รายการวัตถุดิบ (${cloudStock.length})</strong><button class="btn secondary smallbtn" onclick="loadCloudStock()">↻ รีเฟรช</button></div></div><div class="card"><div class="section-title" style="margin-top:0">เพิ่มวัตถุดิบออนไลน์</div><form id="cloudStockForm" class="formgrid"><div class="field wide"><label>ชื่อวัตถุดิบ</label><input name="name" required maxlength="150"></div><div class="field"><label>จำนวนคงเหลือ</label><input name="quantity" type="number" min="0" step="any" value="0" required></div><div class="field"><label>หน่วย</label><select name="unit"><option>ml</option><option>g</option><option>ลูก</option><option>ชิ้น</option><option>ขวด</option><option>ถุง</option><option>หน่วย</option></select></div><div class="field"><label>ราคาซื้อ / ขวดหรือแพ็ก (บาท)</label><input name="purchase_price" type="number" min="0" step="any" value="0" required></div><div class="field"><label>ขนาดบรรจุ (ตามหน่วยที่เลือก)</label><input name="package_size" type="number" min="0.000001" step="any" value="700" required><div class="small muted">ระบบคำนวณต้นทุนต่อหน่วยอัตโนมัติ</div></div><div class="field"><label>แจ้งเตือนเมื่อเหลือ</label><input name="min_quantity" type="number" min="0" step="any" value="0" required></div><div class="wide"><button class="btn full" type="submit">＋ บันทึกบน Supabase</button></div></form></div><div class="section-title">รายการในคลาวด์</div><input class="glur-stock-search" id="glurStockSearch" type="search" oninput="glurFilterStock()"><div class="small muted" id="glurStockCount">${cloudStock.length} รายการ</div><div class="card" id="glurStockList">${cloudStock.length?cloudStock.map(x=>`<div class="item" data-stock-name="${esc(x.name.toLocaleLowerCase())}"><div style="min-width:0"><div class="item-name">${esc(x.name)}</div><div class="small muted">ต้นทุน ${money(x.cost_per_unit)}/${esc(x.unit)} · แจ้งเตือน ${num(x.min_quantity)} ${esc(x.unit)}</div><div class="${num(x.quantity)<=num(x.min_quantity)?'warn':'good'}">เหลือ ${num(x.quantity)} ${esc(x.unit)}</div></div><div class="actions"><button class="btn secondary smallbtn" onclick="glurStockHistory('${x.id}')">ประวัติ</button><button class="btn secondary smallbtn" onclick="editCloudStock('${x.id}')">แก้ไข</button><button class="btn danger smallbtn" onclick="deleteCloudStock('${x.id}')">ลบ</button></div></div>`).join(''):empty('ยังไม่มีวัตถุดิบออนไลน์')}</div>`);
- document.getElementById('cloudStockForm').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');b.disabled=true;const d=new FormData(e.target);const payload={shop_id:GLUR_SHOP_ID,name:String(d.get('name')||'').trim(),unit:String(d.get('unit')),quantity:Number(d.get('quantity')),cost_per_unit:Number(d.get('purchase_price'))/Number(d.get('package_size')),min_quantity:Number(d.get('min_quantity')),category:String(d.get('category')),subcategory:String(d.get('subcategory'))};if(!payload.name||[payload.quantity,payload.cost_per_unit,payload.min_quantity].some(x=>!Number.isFinite(x)||x<0)){toast('กรุณาตรวจสอบข้อมูล');b.disabled=false;return}const {error}=await glurSupabase.from('glur_stock').insert(payload);if(error){toast('บันทึกไม่สำเร็จ: '+error.message);b.disabled=false;return}toast('บันทึกสต๊อกออนไลน์แล้ว');await loadCloudStock()};
+ document.getElementById('cloudStockForm').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');b.disabled=true;const d=new FormData(e.target);const payload={shop_id:GLUR_SHOP_ID,name:String(d.get('name')||'').trim(),unit:String(d.get('unit')),quantity:Number(d.get('quantity')),cost_per_unit:Number(d.get('purchase_price'))/Number(d.get('package_size')),min_quantity:Number(d.get('min_quantity')),category:String(d.get('category')||''),subcategory:String(d.get('subcategory')||'')};if(!payload.name||[payload.quantity,payload.cost_per_unit,payload.min_quantity].some(x=>!Number.isFinite(x)||x<0)){toast('กรุณาตรวจสอบข้อมูล');b.disabled=false;return}const {data,error}=await glurSupabase.rpc('glur_create_stock_item',{p_shop_id:GLUR_SHOP_ID,p_name:payload.name,p_quantity:payload.quantity,p_unit:payload.unit,p_cost_per_unit:payload.cost_per_unit,p_min_quantity:payload.min_quantity,p_category:payload.category,p_subcategory:payload.subcategory});if(error||!data){toast('บันทึกไม่สำเร็จ: '+(error?.message||'ไม่สามารถสร้างวัตถุดิบได้'));b.disabled=false;return}toast('บันทึกสต๊อกออนไลน์และประวัติยอดตั้งต้นแล้ว');await loadCloudStock()};
 }
 async function loadCloudStock(){cloudError='';cloudReady=false;if(page==='stock')renderStock();const {data,error}=await glurSupabase.from('glur_stock').select('id,shop_id,name,unit,quantity,cost_per_unit,min_quantity,category,subcategory,created_at,is_active,estimated_cost').eq('shop_id',GLUR_SHOP_ID).order('created_at',{ascending:true});if(error){cloudError='โหลดสต๊อกไม่ได้: '+error.message;cloudReady=false}else{cloudStock=data||[];
  const {data:costRows,error:costError}=await glurSupabase.from('glur_cost_history').select('stock_id,effective_on,cost_per_unit').eq('shop_id',GLUR_SHOP_ID).lte('effective_on',glurLocalDate()).order('effective_on',{ascending:false}).limit(5000);
@@ -894,8 +937,9 @@ function showForgotPassword(){
 function authScreen(message='',isError=false){
   document.getElementById('glurAccount').classList.add('hidden');
   document.getElementById('nav').classList.add('hidden');
-  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">STAGING · OWNER ACCESS</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">ระบบทดลอง GLUR.BAR · บัญชีผู้ดูแลที่อนุญาตเท่านั้น · ข้อมูลแยกจาก Production</div></div></div>`;
+  document.getElementById('app').innerHTML=`<div class="auth-screen"><div class="card"><h2>เข้าสู่ระบบ GLUR BAR</h2><div class="small muted">${GLUR_ENVIRONMENT} · ${GLUR_ENVIRONMENT==='TEST'?'ฐานข้อมูลทดลอง แยกจาก LIVE':'ฐานข้อมูล LIVE · ข้อมูลธุรกิจจริง'}</div><form id="authForm" class="stack"><div class="field"><label>ชื่อผู้ใช้</label><input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner" required></div><div class="field"><label>รหัสผ่าน</label><input name="password" type="password" autocomplete="current-password" minlength="8" required></div><button id="authSubmit" type="submit" class="btn full">เข้าสู่ระบบ</button></form><button class="btn secondary full" id="authSignup" type="button" style="margin-top:8px">สร้างบัญชีผู้ดูแลครั้งแรก</button><button class="btn secondary full" id="forgotPasswordBtn" type="button" style="margin-top:8px">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</button><div id="authStatus" class="auth-status${isError?' error':''}" role="status">${esc(message)}</div><div class="hint">${GLUR_ENVIRONMENT==='TEST'?'ระบบทดลอง GLUR.BAR · ข้อมูลแยกจาก LIVE':'ระบบ LIVE GLUR.BAR · ใช้ข้อมูลธุรกิจจริง'} · บัญชีที่ได้รับอนุญาตเท่านั้น</div></div></div>`;
   document.getElementById('forgotPasswordBtn').onclick=showForgotPassword;
+  if(GLUR_ENVIRONMENT==='LIVE')document.getElementById('authSignup').hidden=true;
   document.getElementById('authSignup').onclick=async()=>{
     const form=document.getElementById('authForm');
     const d=new FormData(form);
@@ -1049,7 +1093,7 @@ function renderStockDetail(){
  const fresh=stockDetailId==='new',x=fresh?{name:'',quantity:0,unit:'ml',cost_per_unit:0,min_quantity:0,category:'uncategorized',subcategory:'other'}:cloudStock.find(x=>x.id===stockDetailId);
  if(!x){stockDetailId=null;renderStock();return}
  const edit=fresh||stockEditing,c=inferStockCategory(x);
- shell(fresh?'เพิ่มวัตถุดิบ':'รายละเอียดวัตถุดิบ',`<button class="back-link" id="stockBack">‹ กลับไปสต๊อก</button><div class="card"><div class="detail-head"><div><h2>${fresh?'วัตถุดิบใหม่':esc(x.name)}</h2>${!fresh?`<span class="pill">${esc(stockCategoryLabel(c))}</span>`:''}</div>${!edit?`<button class="btn secondary smallbtn" id="stockEdit">✎ แก้ไข</button>`:''}</div>${edit?`<form id="stockDetailForm" class="stack" style="margin-top:15px"><div class="field"><label>ชื่อวัตถุดิบ</label><input name="name" maxlength="150" required value="${esc(x.name)}"></div>${stockCategoryFields(x)}<div class="formgrid">${fresh?`<div class="field"><label>จำนวนเริ่มต้น</label><input name="quantity" type="number" min="0" step="any" required value="${num(x.quantity)}"></div>`:`<div class="field"><label>ยอดปัจจุบัน (แก้ผ่านการนับจริง)</label><input value="${num(x.quantity)} ${esc(x.unit)}" disabled></div>`}<div class="field"><label>หน่วย</label><select name="unit">${['ml','g','ลูก','ชิ้น','ขวด','ถุง','หน่วย'].map(u=>`<option ${u===x.unit?'selected':''}>${u}</option>`).join('')}</select></div><div class="field"><label>สถานะต้นทุน</label><select name="cost_status" id="glurCostStatus"><option value="unknown" ${fresh||num(x.cost_per_unit)===0?'selected':''}>ยังไม่ทราบต้นทุน</option><option value="known" ${!fresh&&num(x.cost_per_unit)>0?'selected':''}>ระบุต้นทุนและวันที่มีผล</option></select></div><div class="field" id="glurCostAmountField"><label>ราคาซื้อทั้งขวด / แพ็ก (บาท)</label><input name="purchase_price" type="number" min="0" step="any"><label>ขนาดบรรจุ (หน่วยเดียวกับสต๊อก)</label><input name="package_size" type="number" min="0.000001" step="any"><div class="small muted" id="glurUnitCostPreview">ระบบคำนวณต้นทุนต่อหน่วยให้</div></div><div class="field" id="glurCostDateField"><label>วันที่ต้นทุนมีผล (เวลาไทย)</label><input name="cost_effective_on" type="date" value="${glurLocalDate()}"></div><div class="wide small muted">หากยังไม่ทราบต้นทุน ระบบจะเก็บค่า 0 ในช่องสต๊อกเดิมเพื่อรองรับโครงสร้างฐานข้อมูล แต่จะไม่บันทึกว่าเป็นราคาที่ได้รับการยืนยัน</div><div class="field"><label>แจ้งเตือนเมื่อเหลือ</label><input name="min_quantity" type="number" min="0" step="any" required value="${num(x.min_quantity)}"></div></div><div class="actions"><button class="btn" type="submit">บันทึกข้อมูล</button><button class="btn secondary" type="button" id="stockCancel">ยกเลิก</button></div></form>`:`<div class="detail-value" style="margin-top:18px">${num(x.quantity).toLocaleString('th-TH')} ${esc(x.unit)}</div><div class="detail-sub">จำนวนคงเหลือออนไลน์</div><div class="kpi-grid"><div class="kpi"><small>${x.estimated_cost?'ต้นทุนประมาณต่อหน่วย':'ต้นทุนต่อหน่วย'}</small><strong>${glurUnitCostMoney(x.cost_per_unit)}</strong></div><div class="kpi"><small>มูลค่าคงเหลือ</small><strong>${money(num(x.quantity)*num(x.cost_per_unit))}</strong></div><div class="kpi"><small>แจ้งเตือนที่</small><strong>${num(x.min_quantity)} ${esc(x.unit)}</strong></div></div><div class="small muted">หมวดหมู่ที่บันทึกบน Supabase</div><div id="glurEffectiveStockCost" class="hint">กำลังตรวจสอบต้นทุนที่มีผลวันนี้…</div><div class="section-title">ประวัติการเคลื่อนไหวสต๊อก</div><div id="glurDetailMovementHistory" class="small muted">กำลังโหลดประวัติการรับเข้า ตัดใช้ และปรับยอด…</div><div class="section-title">ประวัติต้นทุนตามวันที่มีผล</div><div id="glurCostHistory" class="small muted">กำลังโหลด…</div><div class="actions" style="margin-top:16px"><button class="btn secondary smallbtn" id="stockCountOpen">☷ นับสต๊อก</button><button class="btn secondary smallbtn" id="stockWasteOpen">⚠ ของเสีย</button><button class="btn secondary smallbtn" id="stockArchive">${x.is_active===false?"↺ เปิดใช้งาน":"◌ ซ่อนวัตถุดิบ"}</button><button class="btn danger smallbtn" id="stockDelete">ลบรายการ</button></div>`}</div>`);
+ shell(fresh?'เพิ่มวัตถุดิบ':'รายละเอียดวัตถุดิบ',`<button class="back-link" id="stockBack">‹ กลับไปสต๊อก</button><div class="card"><div class="detail-head"><div><h2>${fresh?'วัตถุดิบใหม่':esc(x.name)}</h2>${!fresh?`<span class="pill">${esc(stockCategoryLabel(c))}</span>`:''}</div>${!edit?`<button class="btn secondary smallbtn" id="stockEdit">✎ แก้ไข</button>`:''}</div>${edit?`<form id="stockDetailForm" class="stack" style="margin-top:15px"><div class="field"><label>ชื่อวัตถุดิบ</label><input name="name" maxlength="150" required value="${esc(x.name)}"></div>${stockCategoryFields(x)}<div class="formgrid">${fresh?`<div class="field"><label>จำนวนเริ่มต้น</label><input name="quantity" type="number" min="0" step="any" required value="${num(x.quantity)}"></div>`:`<div class="field"><label>ยอดปัจจุบัน (แก้ผ่านการนับจริง)</label><input value="${num(x.quantity)} ${esc(x.unit)}" disabled></div>`}<div class="field"><label>หน่วย</label><select name="unit" ${fresh?'':'disabled'}>${['ml','g','ลูก','ชิ้น','ขวด','ถุง','หน่วย'].map(u=>`<option ${u===x.unit?'selected':''}>${u}</option>`).join('')}</select></div><div class="field"><label>สถานะต้นทุน</label><select name="cost_status" id="glurCostStatus"><option value="unknown" ${fresh||num(x.cost_per_unit)===0?'selected':''}>ยังไม่ทราบต้นทุน</option><option value="known" ${!fresh&&num(x.cost_per_unit)>0?'selected':''}>ระบุต้นทุนและวันที่มีผล</option></select></div><div class="field" id="glurCostAmountField"><label>ราคาซื้อทั้งขวด / แพ็ก (บาท)</label><input name="purchase_price" type="number" min="0" step="any"><label>ขนาดบรรจุ (หน่วยเดียวกับสต๊อก)</label><input name="package_size" type="number" min="0.000001" step="any"><div class="small muted" id="glurUnitCostPreview">ระบบคำนวณต้นทุนต่อหน่วยให้</div></div><div class="field" id="glurCostDateField"><label>วันที่ต้นทุนมีผล (เวลาไทย)</label><input name="cost_effective_on" type="date" value="${glurLocalDate()}"></div><div class="wide small muted">หากยังไม่ทราบต้นทุน ระบบจะเก็บค่า 0 ในช่องสต๊อกเดิมเพื่อรองรับโครงสร้างฐานข้อมูล แต่จะไม่บันทึกว่าเป็นราคาที่ได้รับการยืนยัน</div><div class="field"><label>แจ้งเตือนเมื่อเหลือ</label><input name="min_quantity" type="number" min="0" step="any" required value="${num(x.min_quantity)}"></div></div><div class="actions"><button class="btn" type="submit">บันทึกข้อมูล</button><button class="btn secondary" type="button" id="stockCancel">ยกเลิก</button></div></form>`:`<div class="detail-value" style="margin-top:18px">${num(x.quantity).toLocaleString('th-TH')} ${esc(x.unit)}</div><div class="detail-sub">จำนวนคงเหลือออนไลน์</div><div class="kpi-grid"><div class="kpi"><small>${x.estimated_cost?'ต้นทุนประมาณต่อหน่วย':'ต้นทุนต่อหน่วย'}</small><strong>${glurUnitCostMoney(x.cost_per_unit)}</strong></div><div class="kpi"><small>มูลค่าคงเหลือ</small><strong>${money(num(x.quantity)*num(x.cost_per_unit))}</strong></div><div class="kpi"><small>แจ้งเตือนที่</small><strong>${num(x.min_quantity)} ${esc(x.unit)}</strong></div></div><div class="small muted">หมวดหมู่ที่บันทึกบน Supabase</div><div id="glurEffectiveStockCost" class="hint">กำลังตรวจสอบต้นทุนที่มีผลวันนี้…</div><div class="section-title">ประวัติการเคลื่อนไหวสต๊อก</div><div id="glurDetailMovementHistory" class="small muted">กำลังโหลดประวัติการรับเข้า ตัดใช้ และปรับยอด…</div><div class="section-title">ประวัติต้นทุนตามวันที่มีผล</div><div id="glurCostHistory" class="small muted">กำลังโหลด…</div><div class="actions" style="margin-top:16px"><button class="btn secondary smallbtn" id="stockCountOpen">☷ นับสต๊อก</button><button class="btn secondary smallbtn" id="stockWasteOpen">⚠ ของเสีย</button><button class="btn secondary smallbtn" id="stockArchive">${x.is_active===false?"↺ เปิดใช้งาน":"◌ ซ่อนวัตถุดิบ"}</button><button class="btn danger smallbtn" id="stockDelete">ลบรายการ</button></div>`}</div>`);
  document.getElementById('stockBack').onclick=()=>{stockDetailId=null;stockEditing=false;renderStock()};
  if(!edit){glurShowDetailMovementHistory(x.id);glurShowCostHistory(x.id);document.getElementById('stockEdit').onclick=()=>{stockEditing=true;renderStock()};document.getElementById('stockDelete').onclick=()=>deleteCloudStock(x.id);document.getElementById('stockArchive').onclick=()=>glurOwnerStockArchive(x.id,x.is_active===false);document.getElementById('stockCountOpen').onclick=()=>openStockCountV2(x.id);document.getElementById('stockWasteOpen').onclick=()=>openStockWasteV2(x.id);return}
  bindStockCategoryFields(c.sub);
@@ -1063,12 +1107,18 @@ function renderStockDetail(){
  const amount=known?Number(amountText)/Number(sizeText):0;
  if(known&&(glurAdjustRole!=='owner'||!amountText||!sizeText||Number(sizeText)<=0||!Number.isFinite(amount)||amount<0||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(effectiveOn))){toast(glurAdjustRole!=='owner'?'เฉพาะเจ้าของร้านบันทึกประวัติต้นทุนได้':'กรุณาระบุต้นทุนและวันที่มีผล');button.disabled=false;return}
  const futureCost=known&&effectiveOn>glurLocalDate();
- const payload={name:String(d.get('name')||'').trim(),quantity:Number(d.get('quantity')),unit:String(d.get('unit')),cost_per_unit:known&&!futureCost?amount:(fresh?0:num(x.cost_per_unit)),min_quantity:Number(d.get('min_quantity')),category:String(d.get('category')),subcategory:String(d.get('subcategory'))};
+ const payload={name:String(d.get('name')||'').trim(),quantity:Number(d.get('quantity')),unit:fresh?String(d.get('unit')):x.unit,cost_per_unit:known&&!futureCost?amount:(fresh?0:num(x.cost_per_unit)),min_quantity:Number(d.get('min_quantity')),category:String(d.get('category')),subcategory:String(d.get('subcategory'))};
  if(!payload.name||!glurCategories.find(c=>c.id===payload.category)?.subs.some(([id])=>id===payload.subcategory)||[payload.cost_per_unit,payload.min_quantity].some(v=>!Number.isFinite(v)||v<0)||(fresh&&(!Number.isFinite(payload.quantity)||payload.quantity<0))){toast('ตรวจสอบข้อมูลอีกครั้ง');button.disabled=false;return}
  if(!fresh)delete payload.quantity;
  // Preserve the existing stock write. Cost history is a separate RLS-protected write.
- const q=fresh?glurSupabase.from('glur_stock').insert({...payload,shop_id:GLUR_SHOP_ID}).select('id').single():glurSupabase.from('glur_stock').update(payload).eq('id',x.id).eq('shop_id',GLUR_SHOP_ID).select('id').single();
- const {data,error}=await q;
+ let data,error;
+ if(fresh){
+  const {data:created,error:createError}=await glurSupabase.rpc('glur_create_stock_item',{p_shop_id:GLUR_SHOP_ID,p_name:payload.name,p_quantity:payload.quantity,p_unit:payload.unit,p_cost_per_unit:payload.cost_per_unit,p_min_quantity:payload.min_quantity,p_category:payload.category,p_subcategory:payload.subcategory});
+  data=created?{id:created}:null;error=createError;
+ }else{
+  const result=await glurSupabase.from('glur_stock').update(payload).eq('id',x.id).eq('shop_id',GLUR_SHOP_ID).select('id').single();
+  data=result.data;error=result.error;
+ }
  if(error||!data){toast('บันทึกสต๊อกไม่สำเร็จ: '+(error?.message||'ไม่มีสิทธิ์แก้ไข'));button.disabled=false;return}
  if(known){
   const {error:historyError}=await glurSupabase.from('glur_cost_history').upsert({shop_id:GLUR_SHOP_ID,stock_id:data.id,effective_on:effectiveOn,cost_per_unit:amount,note:'บันทึกจากหน้า Stock'}, {onConflict:'shop_id,stock_id,effective_on'});
@@ -1443,7 +1493,16 @@ function glurRenderCustomCocktail(){
   if(shortages.length){toast('สต๊อกไม่พอ: '+shortages.join(', '));return}
   if(!confirm(`ขาย ${name} × ${qty} แก้ว\nยอดรวม ${money(price*qty)}\nตัดสต๊อก ${items.length} ชนิด · ไม่ตัดสต๊อก ${extras.length} ชนิด\n\nยืนยันตัดสต๊อก?`))return;
   glurCustomBusy=true;glurRenderCustomCocktail();
-  try{const {error}=await glurSupabase.rpc('glur_record_custom_cocktail_v2',{p_shop_id:GLUR_SHOP_ID,p_name:name,p_unit_price:price,p_quantity:qty,p_ingredients:items,p_nonstock:extras,p_note:glurCustomNote.trim()||null});if(error)throw error;toast('บันทึก Custom Cocktail สำเร็จ');glurCustomRows=[{stock_id:'',quantity:'30'}];glurCustomPrice='320';glurCustomNote='';glurCustomOpen=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(page==='sales')renderGlurSales()}catch(err){toast('บันทึกไม่สำเร็จ: '+(err.message||err))}finally{glurCustomBusy=false;glurRenderCustomCocktail()}
+  try{
+   const customNote=glurCustomNote.trim()||null;
+   const fingerprint=JSON.stringify([GLUR_SHOP_ID,currentUser?.id,name,price,qty,items,extras,customNote]);
+   const pendingKey='glur_custom_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown');
+   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch(_){}
+   if(!pending||pending.fingerprint!==fingerprint){pending={fingerprint,key:crypto.randomUUID()};sessionStorage.setItem(pendingKey,JSON.stringify(pending))}
+   const {error}=await glurSupabase.rpc('glur_record_custom_cocktail_v2',{p_shop_id:GLUR_SHOP_ID,p_name:name,p_unit_price:price,p_quantity:qty,p_ingredients:items,p_nonstock:extras,p_note:customNote,p_request_key:pending.key});
+   if(error)throw error;
+   sessionStorage.removeItem(pendingKey);
+   toast('บันทึก Custom Cocktail สำเร็จ');glurCustomRows=[{stock_id:'',quantity:'30'}];glurCustomPrice='320';glurCustomNote='';glurCustomOpen=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(page==='sales')renderGlurSales()}catch(err){toast('บันทึกไม่สำเร็จ: '+(err.message||err))}finally{glurCustomBusy=false;glurRenderCustomCocktail()}
  };
  preview();
 }
@@ -1814,8 +1873,7 @@ function renderCosts(){
  document.querySelectorAll('[data-expense-delete]').forEach(b=>b.onclick=async()=>{if(glurAdjustRole!=='owner')return;const x=glurExpenses.find(e=>e.id===b.dataset.expenseDelete);if(!x)return;const reason=prompt('เหตุผลที่ยกเลิกค่าใช้จ่าย '+x.name+' ('+money(x.amount)+')\nกรอกเหตุผลอย่างน้อย 5 ตัวอักษร');if(reason===null)return;if(reason.trim().length<5){toast('กรุณากรอกเหตุผลอย่างน้อย 5 ตัวอักษร');return}if(!confirm('ยืนยันยกเลิกค่าใช้จ่ายนี้? ระบบจะเก็บประวัติไว้'))return;b.disabled=true;const {error}=await glurSupabase.rpc('glur_cancel_expense',{p_expense_id:x.id,p_reason:reason.trim()});if(error){toast('ยกเลิกไม่ได้: '+error.message);b.disabled=false;return}toast('ยกเลิกค่าใช้จ่ายและบันทึกประวัติแล้ว');await glurLoadExpenses()});
 }
 function renderSettings(){
- shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div><div class="card ${glurIsDeveloper()?'':'hidden'}" id="glurClonePanel"><div class="section-title" style="margin-top:0">Clone LIVE → TEST (นักพัฒนา)</div><p class="small muted">แทนที่ข้อมูลหลักใน TEST ด้วย LIVE: สต๊อก สูตร Pre-Batch และต้นทุน · ล้างประวัติการขาย/สต๊อกของ TEST เพื่อเริ่มทดลองใหม่ · LIVE ไม่เปลี่ยน · สำรอง TEST ก่อนทุกครั้ง</p><button type="button" class="btn secondary full" id="glurCloneLiveTest">ตรวจสอบและ Clone LIVE → TEST</button><p class="small muted" id="glurCloneStatus">ต้องเข้าสู่ระบบด้วยบัญชี Owner</p></div>`);
- document.getElementById('glurCloneLiveTest').onclick=async()=>{if(!glurIsDeveloper()){toast('เฉพาะนักพัฒนาเท่านั้น');return}const status=document.getElementById('glurCloneStatus');const button=document.getElementById('glurCloneLiveTest');button.disabled=true;status.textContent='กำลังตรวจสอบสิทธิ์ Owner และความพร้อม...';try{const {data:preview,error:pe}=await glurSupabase.rpc('glur_owner_clone_preview');if(pe)throw pe;if(preview?.ready_to_execute!==true){const blockers=Array.isArray(preview?.blockers)?preview.blockers.join(' | '):'ระบบยังไม่ผ่านการตรวจสอบความปลอดภัย';status.textContent='ยังไม่สามารถ Clone ได้: '+blockers;toast('Clone ถูกระงับเพื่อป้องกันข้อมูลเสียหาย');return;}const backup=preview?.test_backup||'ไม่ทราบ';if(!confirm('ยืนยัน Clone LIVE → TEST?\\nข้อมูลสต๊อก สูตร Pre-Batch และต้นทุน TEST จะถูกแทนที่\\nประวัติการขายและเคลื่อนไหว TEST จะถูกล้าง\\nLIVE ไม่เปลี่ยน\\nBackup ล่าสุด: '+backup))return;const phrase=prompt('พิมพ์ CLONE LIVE TO TEST เพื่อยืนยัน');if(phrase!=='CLONE LIVE TO TEST'){status.textContent='ยกเลิกการ Clone';return}status.textContent='กำลังสำรอง TEST และ Clone...';const {data,error}=await glurSupabase.rpc('glur_owner_clone_live_to_test',{p_confirm:phrase});if(error)throw error;status.textContent='Clone สำเร็จ · สต๊อก '+data.stock+' · สูตร '+data.recipes+' · Pre-Batch '+data.prebatch+' · Backup '+data.backup_id;await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts()]);toast('Clone LIVE → TEST สำเร็จ');}catch(err){status.textContent='Clone ไม่สำเร็จ: '+(err.message||String(err));toast('Clone ไม่สำเร็จ')}finally{button.disabled=false}};
+ shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div>`);
  document.getElementById('glurExportCloud').onclick=()=>downloadBlob(JSON.stringify({app:'GLUR BAR',exportedAt:new Date().toISOString(),shop_id:GLUR_SHOP_ID,partial_export:true,stock:cloudStock,recipes:cloudRecipes,sales:glurSales,sale_items:glurSaleItems,sale_ingredients:glurSaleIngredients,receipts:cloudReceipts,expenses:glurExpenses},null,2),'glur-cloud-partial-'+dateNow()+'.json','application/json');
  document.getElementById('glurReloadCloud').onclick=async()=>{await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts(),glurLoadExpenses()]);renderSettings();toast('โหลดข้อมูล Cloud ใหม่แล้ว')};
 }
@@ -2287,6 +2345,26 @@ async function glurFinShowDailyFlows(){
  }catch(e){if(document.getElementById('glurFinFlows')===box)box.textContent='โหลดการเคลื่อนไหวไม่สำเร็จ: '+(e.message||e)}
 }
 
+// Deliver PNG reports through the native share sheet on supported phones (LINE / Save Image).
+async function glurDeliverPng(blob,filename,reportTitle){
+ if(!blob)throw Error('ไม่พบไฟล์ภาพรายงาน');
+ if(typeof File!=='undefined'&&typeof navigator!=='undefined'&&navigator.share&&navigator.canShare){
+  try{
+   const file=new File([blob],filename,{type:'image/png'});
+   if(navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:reportTitle||'GLUR BAR report'});
+    return 'shared';
+   }
+  }catch(err){
+   if(err&&err.name==='AbortError')return 'cancelled';
+   // If the share sheet is unavailable or blocked, fall back to a normal PNG download.
+  }
+ }
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),15000);
+ return 'downloaded';
+}
 async function glurTestFinanceExport(kind){
  if(!glurCanAdjust())throw Error('ไม่มีสิทธิ์ดูรายงาน');
  const from=glurCRFrom,to=glurCRTo,cs=glurCRRows.slice();
@@ -2421,7 +2499,11 @@ async function glurTestFinanceExport(kind){
   y=glurFinDrawNonstock(ctx,usedNonstock,y,rowH);
   ctx.fillStyle='#aaa';ctx.font='19px sans-serif';ctx.fillText('ข้อมูลสต๊อกจาก Snapshot ที่บันทึกไว้ · โหมด '+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),50,height-45);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('สร้างภาพรายเดือนไม่สำเร็จ');
-  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_30Day_'+from+'_'+to+'.png';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);return;
+  const filename='GLUR_'+(GLUR_SHOP_ID===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_30Day_'+from+'_'+to+'.png';
+  const delivery=await glurDeliverPng(blob,filename,'GLUR BAR · รายงานรายเดือน');
+  if(delivery==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือ บันทึกรูปภาพ');
+  else if(delivery==='downloaded')toast('ดาวน์โหลดภาพรายงานแล้ว');
+  return;
  }
  const selectedDay=document.getElementById('glurFinDay')?.value;const day=cs.some(c=>c.business_date===selectedDay)?selectedDay:cs.map(c=>c.business_date).sort().at(-1);const dayClosings=cs.filter(c=>c.business_date===day);
  if(!dayClosings.length)throw Error('ไม่มีรายการปิดยอดในวันที่เลือก');
@@ -2604,10 +2686,10 @@ async function glurTestFinanceExport(kind){
  pc.fillText('GLUR BAR · '+reportMode+' · '+day+' · รายงานภาพเดียว · ยอดสต๊อกย้อนหลังเป็นยอดคำนวณ',48,report.height-38,1700);
  const blob=await new Promise(resolve=>report.toBlob(resolve,'image/png'));
  if(!blob)throw Error('สร้างภาพรายวันไม่สำเร็จ');
- const url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download='GLUR_'+reportMode+'_Daily_'+day+'_Summary.png';
- document.body.appendChild(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),10000);
+ const filename='GLUR_'+reportMode+'_Daily_'+day+'_Summary.png';
+ const delivery=await glurDeliverPng(blob,filename,'GLUR BAR · รายงานปิดยอดรายวัน');
+ if(delivery==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือ บันทึกรูปภาพ');
+ else if(delivery==='downloaded')toast('ดาวน์โหลดภาพรายงานแล้ว');
 }
 
 function renderGlurClosingReport(){
@@ -2616,7 +2698,7 @@ function renderGlurClosingReport(){
  const totals=glurCRRows.reduce((a,x)=>{a.revenue+=glurCRNum(x.revenue);a.cogs+=glurCRNum(x.cogs);a.expenses+=glurCRNum(x.expenses);a.qty+=glurCRNum(x.drinks_sold);return a},{revenue:0,cogs:0,expenses:0,qty:0});
  const rows=glurCRRows.map(x=>{const d={revenue:x.revenue,cogs:x.cogs,expenses:x.expenses,qty:x.drinks_sold};const deltaRevenue=glurCRNum(d.revenue)-glurCRNum(x.revenue),deltaCost=glurCRNum(d.cogs)-glurCRNum(x.cogs),deltaExpense=glurCRNum(d.expenses)-glurCRNum(x.expenses),deltaQty=glurCRNum(d.qty)-glurCRNum(x.drinks_sold);const changed=false;
  return `<div class="card"><div class="row between"><strong>${esc(x.business_date)} · รอบที่ ${esc(x.session_no||1)}</strong><span class="pill">บันทึกปิดยอด</span></div><div class="small muted">ปิดเมื่อ ${esc(new Date(x.closed_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))} · ผู้ปิด ${esc(x.closer_display_name||'ไม่บันทึกชื่อ ณ วันปิด')} · @${esc(x.closer_username||'ไม่ทราบไอดี')}</div><div class="tableline"><span>ยอดขาย ณ ปิดยอด</span><strong>${glurMoneySafe(x.revenue)}</strong></div><div class="tableline"><span>จำนวนแก้ว ณ ปิด</span><strong>${esc(x.drinks_sold)}</strong></div><div class="tableline"><span>กำไรหลังค่าใช้จ่าย ณ ปิด</span><strong>${glurMoneySafe(x.profit_after_expenses)}</strong></div>${x.note?`<div class="hint">${esc(x.note)}</div>`:''}${glurClosingRevisionLabel(x)}</div>`}).join('');
- shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · ภาพรายเดือนยังเป็นแบบเดิม</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">บันทึกภาพสรุปรายวัน (ภาพเดียว)</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">ภาพสรุปย้อนหลังตามช่วงวันที่ (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
+ shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · บน iPhone สามารถแชร์เข้า LINE หรือบันทึกรูปภาพได้</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">แชร์ / บันทึกภาพสรุปรายวัน</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">แชร์ / บันทึกภาพสรุปย้อนหลัง (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
  const flowDay=document.getElementById('glurFinDay');if(flowDay){flowDay.onchange=glurFinShowDailyFlows;glurFinShowDailyFlows()}
  document.getElementById('glurCRForm').onsubmit=e=>{e.preventDefault();glurCRLoad(e.target.elements.from.value,e.target.elements.to.value)};
  const usageOpen=document.getElementById('glurUsageOpen');if(usageOpen)usageOpen.onclick=()=>setPage('monthly-usage');const b=document.getElementById('glurCRCSV');if(b)b.onclick=glurCRExport;for(const [id,kind] of [['glurFinExcel','xlsx'],['glurFinImage','png'],['glurFinMonth','png-month']]){const el=document.getElementById(id);if(el)el.onclick=async()=>{el.disabled=true;try{await glurTestFinanceExport(kind)}catch(e){toast('ส่งออกไม่สำเร็จ: '+(e.message||e))}finally{el.disabled=false}}}
@@ -3143,46 +3225,33 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
 #recipeCloudForm .glur-recipe-ingredient>.glur-ingredient-bottom>button{display:block!important;flex:0 0 50px!important;width:50px!important;min-width:50px!important;min-height:48px!important;box-sizing:border-box!important;padding:8px!important}
 </style>
 <script>
-// Two independent Supabase shop scopes. A full reload prevents cross-mode UI cache reuse.
+// Explicit TEST/LIVE selector. Each environment has its own Supabase URL and auth storage.
 (function(){
- const isTest=()=>GLUR_SHOP_ID===GLUR_TEST_SHOP_ID;
- const bar=document.createElement('div');bar.id='glurModeBar';
- bar.innerHTML='<strong id="glurModeLabel"></strong><button type="button" id="glurModeToggle"></button>';
- document.getElementById('glurAccount').insertAdjacentElement('afterend',bar);
+ const bar=document.createElement('div');
+ bar.id='glurModeBar';
+ bar.innerHTML='<strong id="glurModeLabel"></strong><button id="glurModeToggle" type="button"></button>';
+ const account=document.getElementById('glurAccount');
+ if(account)account.insertAdjacentElement('afterend',bar);
+ else document.body.insertAdjacentElement('afterbegin',bar);
  function paint(){
-  document.body.classList.toggle('glur-test-mode',isTest());
-  document.getElementById('glurModeLabel').textContent=isTest()?'🧪 TEST · ข้อมูลทดลอง':'● LIVE · ข้อมูลร้านจริง';
-  document.getElementById('glurModeToggle').textContent=isTest()?'กลับ LIVE':'สลับไป TEST';
-  if(currentUser&&glurModeDeveloper)bar.style.removeProperty('display');else bar.style.setProperty('display','none','important');
+  document.body.classList.toggle('glur-test-mode',GLUR_ENVIRONMENT==='TEST');
+  const label=document.getElementById('glurModeLabel');
+  const toggle=document.getElementById('glurModeToggle');
+  if(label)label.textContent=GLUR_ENVIRONMENT==='TEST'?'🧪 TEST · ฐานข้อมูลทดลอง':'🔴 LIVE · ข้อมูลธุรกิจจริง';
+  if(toggle)toggle.textContent=GLUR_ENVIRONMENT==='TEST'?'ไป LIVE':'กลับ TEST';
+  bar.style.display='flex';
  }
- async function toggle(){
-  if(!currentUser||!glurModeDeveloper)return;
-  const target=isTest()?'LIVE':'TEST';
-  const btn=document.getElementById('glurModeToggle');btn.disabled=true;
-  try{
-   const {data:developer,error:developerError}=await glurSupabase.rpc('glur_is_developer',{p_shop_id:GLUR_SHOP_ID});
-   if(developerError||developer!==true)throw Error('เฉพาะนักพัฒนาเท่านั้น');
-   if(target==='TEST'){
-    const {data:auth,error:authError}=await glurSupabase.auth.getUser();
-    if(authError||!auth?.user)throw Error('กรุณาเข้าสู่ระบบใหม่');
-    const {data,error}=await glurSupabase.from('glur_members').select('role')
-      .eq('shop_id',GLUR_TEST_SHOP_ID).eq('user_id',auth.user.id).limit(1);
-    if(error)throw error;
-    if(!data?.some(x=>x.role==='owner'))throw Error('บัญชีนี้ยังไม่มีสิทธิ์ Owner ในร้าน TEST');
-   }
-   if(!confirm(target==='TEST'?'เข้าโหมด TEST? ข้อมูลจะถูกบันทึกในร้านทดลอง ไม่ใช่ LIVE':'กลับไปโหมด LIVE? การขายและการตัดสต๊อกจะเป็นข้อมูลจริง'))return;
-   sessionStorage.setItem('glur_selected_mode',target);
-   location.reload();
-  }catch(e){alert('สลับโหมดไม่ได้: '+(e.message||e))}
-  finally{btn.disabled=false}
- }
+ document.getElementById('glurModeToggle').addEventListener('click',()=>{
+  const next=GLUR_ENVIRONMENT==='TEST'?'LIVE':'TEST';
+  try{localStorage.setItem('glur_selected_mode',next)}catch(_){}
+  try{sessionStorage.setItem('glur_selected_mode',next)}catch(_){}
+  window.location.reload();
+ });
  window.glurPaintMode=paint;
- document.getElementById('glurModeToggle').addEventListener('click',toggle);
  const previousAuth=showAuthenticated;
  showAuthenticated=function(user){previousAuth(user);paint()};
  paint();
-})();
-</script>
+})();</script>
 
 <script>
 /* GLUR BAR: visibility/access layer. Database RLS/RPC remain the security boundary. */
@@ -3513,71 +3582,7 @@ function glurClosingRevisionLabel(x){return x.cost_revised_at?`<details class="h
  }
 })();
 </script>
-<script id="glur-recipe-import-live-to-test-v1">
-(function(){
- function addImportButton(kind){
-  if(!glurIsDeveloper()||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID||document.getElementById('glurImportLiveRecipe'))return;
-  const app=document.getElementById('app'),button=document.createElement('button');
-  button.id='glurImportLiveRecipe';button.className='btn secondary full';button.style.marginBottom='12px';
-  button.textContent='⇩ ดึงสูตรจาก LIVE';button.onclick=()=>openImport(kind);
-  app.insertBefore(button,app.children[1]||null);
- }
- if(typeof renderRecipes==='function'){
-  const oldRecipes=renderRecipes;
-  renderRecipes=function(){oldRecipes.apply(this,arguments);if(typeof recipeDetailId!=='undefined'&&!recipeDetailId)addImportButton('cocktail')};
- }
- if(typeof pbRender==='function'){
-  const oldPb=pbRender;
-  pbRender=function(){oldPb.apply(this,arguments);if(typeof pbMode!=='undefined'&&pbMode==='list')addImportButton('prebatch')};
- }
- async function openImport(kind){
-  if(!glurIsDeveloper()||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)return;
-  document.getElementById('glurImportLiveDialog')?.remove();
-  const dialog=document.createElement('dialog');dialog.id='glurImportLiveDialog';
-  dialog.style.cssText='width:calc(100% - 24px);max-width:520px;max-height:85dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px';
-  dialog.innerHTML='<div class="row between"><strong>ดึงสูตร '+(kind==='cocktail'?'ค็อกเทล':'Pre-batch')+' จาก LIVE</strong><button type="button" class="btn secondary smallbtn" data-close>ปิด</button></div><p class="small muted">จับคู่ชื่อและหน่วยส่วนผสมให้ตรงกับ TEST ทุกตัว รวมส่วนผสมนอกสต๊อกและสต๊อกผลผลิต ใช้ต้นทุนของ TEST</p><div class="field"><label>เลือกสูตรใน TEST</label><select data-recipe disabled><option>กำลังโหลด…</option></select></div><div data-preview style="margin-top:12px"></div><button type="button" class="btn full" data-import disabled style="margin-top:12px">ดึงสูตรมาใช้ใน TEST</button>';
-  document.body.appendChild(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
-  const select=dialog.querySelector('[data-recipe]'),preview=dialog.querySelector('[data-preview]'),button=dialog.querySelector('[data-import]');
-  let selected=null,serial=0,busy=false;
-  try{
-   let q=glurSupabase.from(kind==='cocktail'?'glur_recipes':'glur_prebatch_recipes').select('id,name').eq('shop_id',GLUR_LIVE_SHOP_ID).order('name');
-   if(kind==='cocktail')q=q.eq('is_active',true);
-   const {data,error}=await q;if(error)throw error;if(!dialog.isConnected)return;
-   select.innerHTML='<option value="">— เลือกสูตร —</option>'+(data||[]).map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('');
-   select.disabled=false;if(!data?.length)preview.textContent='ยังไม่มีสูตรใน TEST';
-  }catch(e){preview.textContent='โหลดสูตรไม่ได้: '+(e.message||e);return}
-  select.onchange=async()=>{
-   const request=++serial;selected=null;button.disabled=true;preview.textContent=select.value?'กำลังตรวจชื่อส่วนผสม…':'';
-   if(!select.value)return;
-   try{
-    const {data,error}=await glurSupabase.rpc('glur_import_live_recipe',{p_kind:kind,p_recipe_id:select.value,p_apply:false,p_replace:false});
-    if(error)throw error;if(request!==serial||!dialog.isConnected)return;selected=data;
-    preview.innerHTML='<strong>'+esc(data.name)+'</strong><div class="small" style="margin-top:8px">'+(data.ingredients||[]).map(n=>'<div>✓ '+esc(n)+'</div>').join('')+'</div>'+
-     (data.issues||[]).map(n=>'<div class="hint warn">'+esc(n)+'</div>').join('')+
-     (data.ready?'<div class="hint">ส่วนผสมตรงกันครบ พร้อมดึงมาใช้</div>':'')+
-     (data.existing?'<label class="small" style="display:flex;align-items:flex-start;gap:8px;margin-top:10px"><input type="checkbox" data-replace style="width:20px;min-height:20px;flex:none">แทนที่สูตรชื่อเดียวกันใน TEST สำหรับใช้งานต่อไป ประวัติยอดขายและการผลิตเดิมคงเดิม</label>':'');
-    const replacement=preview.querySelector('[data-replace]');
-    const enable=()=>button.disabled=!selected?.ready||(selected.existing&&!replacement?.checked);
-    if(replacement)replacement.onchange=enable;enable();
-   }catch(e){if(request===serial)preview.textContent='ตรวจสอบไม่ได้: '+(e.message||e)}
-  };
-  button.onclick=async()=>{
-   if(busy||!selected?.ready||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)return;
-   const replace=!!preview.querySelector('[data-replace]')?.checked;
-   if(selected.existing&&!replace)return;
-   if(!confirm((replace?'แทนที่':'เพิ่ม')+'สูตร '+selected.name+' ใน TEST?\nดึงเฉพาะสูตร ใช้วัตถุดิบและต้นทุนของ TEST'))return;
-   busy=true;button.disabled=true;select.disabled=true;
-   try{
-    const {error}=await glurSupabase.rpc('glur_import_live_recipe',{p_kind:kind,p_recipe_id:select.value,p_apply:true,p_replace:replace});if(error)throw error;
-    dialog.close();toast('ดึงสูตรมาใช้ใน TEST แล้ว');
-    if(kind==='cocktail')await loadCloudRecipes();else await pbLoad();
-   }catch(e){preview.textContent='ดึงสูตรไม่สำเร็จ: '+(e.message||e);button.disabled=false;select.disabled=false}
-   finally{busy=false}
-  };
- }
-})();
-</script>
+
 
 
 <script id="glur-regency-requisition-v2">
