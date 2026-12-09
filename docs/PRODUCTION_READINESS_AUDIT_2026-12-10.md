@@ -44,6 +44,27 @@ Repository migration file: `supabase/migrations/20261209195133_glur_integrity_ha
 - Critical Supabase advisor findings: none.
 - Existing business data counts remained unchanged: 66 stock rows, 58 recipes, 0 sales, 0 stock movements, 0 receipts, 0 daily closings.
 
+## Additional TEST implementation — 2026-12-10
+
+Migration: `20261209195757_glur_custom_cocktail_idempotency`
+Repository migration file: `supabase/migrations/20261209195757_glur_custom_cocktail_idempotency.sql`
+
+1. Added a private-by-permission idempotency request ledger with RLS enabled and no direct client table grants.
+2. Added an 8-argument Custom Cocktail RPC requiring a request UUID. It hashes the full sale payload, serializes retries with an advisory transaction lock, returns the original sale ID for an exact retry, and rejects reuse of a key with a different payload.
+3. Revoked authenticated execution of the legacy 7-argument Custom Cocktail worker. The new SECURITY DEFINER entry point calls that worker transactionally and attaches the request key to the sale.
+4. Updated the frontend to persist a pending request key in session storage until a successful response, so a network retry does not create another sale.
+5. Locked this Staging frontend build to the TEST shop ID, added a Supabase project-URL identity guard, removed the TEST/LIVE switch, and removed the LIVE-to-TEST cross-tenant recipe import/clone controls from this build.
+6. Applied the migration to Staging only. Production was not accessed or modified.
+
+### Verification
+- Staging project remains `ACTIVE_HEALTHY`.
+- Migration ledger reports version `20261209195757` applied.
+- The 7-argument worker is no longer executable by `authenticated`; the 8-argument idempotent RPC is executable by `authenticated`.
+- The idempotency ledger has RLS enabled and no direct grants to `anon` or `authenticated`.
+- A rollback-only SQL probe called the new RPC twice with the same request key and identical payload; both calls returned the same sale ID. The probe transaction was deliberately rolled back, leaving no test sale or stock movement.
+- TEST sales, stock movements, and idempotency ledger row counts remain unchanged after the probe.
+- Full browser/device E2E testing and the seven-day continuity run remain outstanding.
+
 ## Remaining blockers
 
 ### P0 — Environment boundary
