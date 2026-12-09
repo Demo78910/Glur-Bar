@@ -2963,8 +2963,6 @@ render=function(){glurStage3OldRender();if(glurAdjustRole==='staff'){
  document.querySelectorAll('#nav button[data-page="reports"],#nav button[data-page="costs"],#nav button[data-page="profit"],#nav button[data-page="closing-report"]').forEach(b=>b.classList.add('hidden'));
  }};
 
-initAuth();
-
 // GLUR BAR Monthly Report V1 (Supabase RPC, no full-table downloads)
 let glurMonthlyData=null,glurMonthlyBusy=false,glurMonthlyError='',glurMonthlySelected='';
 function glurMonthlyCSVCell(v){return '"'+String(v??'').replace(/^[=+@\-\t\r]/,'\'$&').replace(/"/g,'""')+'"'}
@@ -3829,6 +3827,9 @@ const glurDashboardPriorSetPage=setPage;
 setPage=function(p){glurDashboardPriorSetPage(p);if(p==='dashboard')glurLoadDashboardData()};
 const glurDashboardPriorShowAuthenticated=showAuthenticated;
 showAuthenticated=function(user){glurDashboardPriorShowAuthenticated(user);glurLoadDashboardData()};
+
+// Start authentication only after every classic script (including dashboard extensions) is defined.
+initAuth();
 
 </script>
 
