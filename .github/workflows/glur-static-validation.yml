@@ -18,9 +18,9 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import pathlib, re, sys
+          import pathlib, re
           html = pathlib.Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, flags=re.I)
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.I | re.S)
           scripts = [s for s in scripts if s.strip()]
           if not scripts:
               raise SystemExit("No inline JavaScript blocks found")
