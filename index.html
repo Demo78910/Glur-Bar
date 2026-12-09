@@ -549,7 +549,7 @@ let db=blank(),page='dashboard';
 const GLUR_LIVE_SHOP_ID='bdd83213-8d38-42d7-bd35-835506dc25ac';
 const GLUR_TEST_SHOP_ID='e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af';
 let glurModeDeveloper=false;
-let GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
+let GLUR_SHOP_ID=sessionStorage.getItem('glur_selected_mode')==='LIVE'?GLUR_LIVE_SHOP_ID:GLUR_TEST_SHOP_ID;
 let cloudStock=[],cloudReady=false,cloudError='';
 
 function loadDB(){return blank()}
