@@ -3910,7 +3910,7 @@ input::placeholder,textarea::placeholder{color:#a69a90!important}
     if(!currentUser || page!=='reports' || !glurCanAdjust()) return;
     const input=document.getElementById('reportMonth');
     const month=(input&&input.value)||glurMonthlySelected||glurThaiBusinessToday().slice(0,7);
-    if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
     if(glurMonthlyBusy) return;
     if(force || !glurMonthlyData || glurMonthlyData.month!==month){
       glurMonthlyLoad(month);
