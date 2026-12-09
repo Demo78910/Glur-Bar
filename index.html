@@ -2364,7 +2364,8 @@ function glurFinFlowHTML(rows){
 }
 async function glurFinShowDailyFlows(){
  const box=document.getElementById('glurFinFlows');if(!box)return;
- const day=document.getElementById('glurFinDay')?.value,cs=glurCRRows.filter(c=>c.business_date===day),shop=GLUR_SHOP_ID;
+ const day=document.getElementById('glurFinDay')?.value;if(!glurCRDateValid(day)){box.textContent='ยังไม่มีวันที่ปิดยอดให้เลือก · ใช้ปุ่มภาพสรุปยอดขายจากรายการขายจริงแทนได้';return}
+ const cs=glurCRRows.filter(c=>c.business_date===day),shop=GLUR_SHOP_ID;
  box.textContent='กำลังโหลดการใช้และรับเข้าของวันที่ '+day+'…';
  try{const [result,backdated]=await Promise.all([glurSupabase.from('glur_sales').select('id,sold_at,is_backdated,backdated_business_date,nonstock_snapshot,recipe_name,quantity_sold,total_amount').eq('shop_id',shop).gte('sold_at',day+'T03:00:00+07:00').lt('sold_at',glurCRShift(day,1)+'T03:00:00+07:00').limit(10000),glurSupabase.from('glur_sales').select('id,sold_at,is_backdated,backdated_business_date,nonstock_snapshot,recipe_name,quantity_sold,total_amount').eq('shop_id',shop).eq('backdated_business_date',day).limit(10000)]);if(result.error)throw result.error;if(backdated.error)throw backdated.error;
   const sales=Array.from(new Map([...(result.data||[]),...(backdated.data||[])].map(s=>[s.id,s])).values()).filter(s=>s.is_backdated?s.backdated_business_date===day:cs.some(c=>c.period_start&&c.period_end?Date.parse(s.sold_at)>=Date.parse(c.period_start)&&Date.parse(s.sold_at)<Date.parse(c.period_end):true));
@@ -2720,14 +2721,91 @@ async function glurTestFinanceExport(kind){
  else if(delivery==='downloaded')toast('ดาวน์โหลดภาพรายงานแล้ว');
 }
 
+async function glurCRExportSalesPNG(){
+ if(!glurCanAdjust())throw Error('ไม่มีสิทธิ์ดูรายงาน');
+ if(!glurCRLoaded||!glurCRDateValid(glurCRFrom)||!glurCRDateValid(glurCRTo))throw Error('กรุณาเลือกช่วงวันที่และโหลดรายงานก่อน');
+ const from=glurCRFrom,to=glurCRTo,shop=GLUR_SHOP_ID;
+ const [normal,backdated]=await Promise.all([
+  glurFinReadAll(()=>glurSupabase.from('glur_sales').select('id,sold_at,is_backdated,backdated_business_date,recipe_name,quantity_sold,total_amount,total_cost,nonstock_snapshot').eq('shop_id',shop).gte('sold_at',from+'T03:00:00+07:00').lt('sold_at',glurCRShift(to,1)+'T03:00:00+07:00').order('sold_at').order('id')),
+  glurFinReadAll(()=>glurSupabase.from('glur_sales').select('id,sold_at,is_backdated,backdated_business_date,recipe_name,quantity_sold,total_amount,total_cost,nonstock_snapshot').eq('shop_id',shop).eq('is_backdated',true).gte('backdated_business_date',from).lte('backdated_business_date',to).order('backdated_business_date').order('id'))
+ ]);
+ if(shop!==GLUR_SHOP_ID)throw Error('โหมดร้านเปลี่ยน กรุณาโหลดใหม่');
+ const sales=Array.from(new Map([...normal,...backdated].map(x=>[x.id,x])).values());
+ const dayOf=s=>{
+  if(s.is_backdated&&s.backdated_business_date)return s.backdated_business_date;
+  const d=new Date(Date.parse(s.sold_at)-3*60*60*1000);
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+ };
+ const inRange=s=>{const day=dayOf(s);return day>=from&&day<=to};
+ const rows=sales.filter(inRange).map(s=>({...s,day:dayOf(s)}));
+ const ids=rows.map(x=>x.id);
+ let ingredientRows=[];
+ for(let i=0;i<ids.length;i+=100){
+  const part=await glurFinReadAll(()=>glurSupabase.from('glur_sale_ingredients').select('sale_id,stock_id,quantity_used').in('sale_id',ids.slice(i,i+100)));
+  ingredientRows.push(...part);
+ }
+ const stockIds=Array.from(new Set(ingredientRows.map(x=>x.stock_id).filter(Boolean)));
+ let stockRows=[];
+ for(let i=0;i<stockIds.length;i+=200){
+  const q=await glurFinReadAll(()=>glurSupabase.from('glur_stock').select('id,name,unit').eq('shop_id',shop).in('id',stockIds.slice(i,i+200)));
+  stockRows.push(...q);
+ }
+ const stockMap=new Map(stockRows.map(x=>[x.id,x]));
+ const dayMap=new Map(),menuMap=new Map(),usageMap=new Map();
+ for(const x of rows){
+  const d=dayMap.get(x.day)||{drinks:0,transactions:0,revenue:0,cost:0};
+  d.drinks+=Number(x.quantity_sold||0);d.transactions+=1;d.revenue+=Number(x.total_amount||0);d.cost+=Number(x.total_cost||0);dayMap.set(x.day,d);
+  const name=x.recipe_name||'ไม่ระบุเมนู',m=menuMap.get(name)||{drinks:0,transactions:0,revenue:0,cost:0};
+  m.drinks+=Number(x.quantity_sold||0);m.transactions+=1;m.revenue+=Number(x.total_amount||0);m.cost+=Number(x.total_cost||0);menuMap.set(name,m);
+ }
+ const saleById=new Map(rows.map(x=>[x.id,x]));
+ for(const x of ingredientRows){if(!saleById.has(x.sale_id))continue;const st=stockMap.get(x.stock_id);if(!st)continue;const key=x.stock_id,u=usageMap.get(key)||{name:st.name,unit:st.unit,quantity:0};u.quantity+=Number(x.quantity_used||0);usageMap.set(key,u)}
+ const nonstockMap=new Map();
+ for(const sale of rows)for(const x of (Array.isArray(sale.nonstock_snapshot)?sale.nonstock_snapshot:[])){const name=String(x.name||'').trim(),unit=String(x.unit||'').trim(),q=Number(x.quantity_used||0);if(!name||!Number.isFinite(q)||q<=0)continue;const key=name+'|'+unit,u=nonstockMap.get(key)||{name,unit,quantity:0};u.quantity+=q;nonstockMap.set(key,u)}
+ const total={drinks:rows.reduce((n,x)=>n+Number(x.quantity_sold||0),0),transactions:rows.length,revenue:rows.reduce((n,x)=>n+Number(x.total_amount||0),0),cost:rows.reduce((n,x)=>n+Number(x.total_cost||0),0)};
+ const fmt=n=>Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const qty=n=>Number(n||0).toLocaleString('th-TH',{maximumFractionDigits:3});
+ const lines=[];
+ const add=(section,left,right)=>lines.push({section,left,right});
+ add('ภาพรวม','จำนวนแก้ว',qty(total.drinks)+' แก้ว');
+ add('ภาพรวม','จำนวนรายการขาย',qty(total.transactions)+' รายการ');
+ add('ภาพรวม','ยอดขายรวม','฿'+fmt(total.revenue));
+ add('ภาพรวม','ต้นทุนขาย','฿'+fmt(total.cost));
+ add('ภาพรวม','กำไรขั้นต้น','฿'+fmt(total.revenue-total.cost));
+ Array.from(dayMap).sort((a,b)=>a[0].localeCompare(b[0])).forEach(([day,x])=>add('แยกตามวัน',day,qty(x.drinks)+' แก้ว · '+qty(x.transactions)+' รายการ · ฿'+fmt(x.revenue)));
+ Array.from(menuMap).sort((a,b)=>b[1].drinks-a[1].drinks).forEach(([name,x])=>add('เมนูที่ขาย',name,qty(x.drinks)+' แก้ว · ฿'+fmt(x.revenue)));
+ Array.from(usageMap.values()).sort((a,b)=>a.name.localeCompare(b.name,'th')).forEach(x=>add('วัตถุดิบที่ตัดสต็อก',x.name,qty(x.quantity)+' '+(x.unit||'')));
+ Array.from(nonstockMap.values()).sort((a,b)=>a.name.localeCompare(b.name,'th')).forEach(x=>add('ส่วนผสมไม่ตัดสต็อก',x.name,qty(x.quantity)+' '+(x.unit||'')));
+ const canvas=document.createElement('canvas'),width=1200,pad=64,lineH=48;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('สร้างภาพไม่ได้');
+ const prepared=lines.map(x=>{ctx.font='22px sans-serif';const wrap=(text,max)=>{const words=String(text).split(/\s+/),out=[];let line='';for(const w of words){const t=line?line+' '+w:w;if(ctx.measureText(t).width>max&&line){out.push(line);line=w}else line=t}if(line)out.push(line);return out};const l=wrap(x.left,650),r=wrap(x.right,330);return {...x,l,r,h:Math.max(l.length,r.length)*30+18}});
+ const groups=prepared.reduce((n,x,i)=>n+(i===0||x.section!==prepared[i-1].section?52:0)+x.h,0);
+ const height=230+groups+110;canvas.width=width;canvas.height=height;
+ ctx.fillStyle='#f7f3ef';ctx.fillRect(0,0,width,height);ctx.fillStyle='#4a2818';ctx.fillRect(0,0,width,178);
+ ctx.fillStyle='#f3b47d';ctx.font='bold 32px sans-serif';ctx.fillText('GLUR BAR',pad,58);
+ ctx.fillStyle='#fff';ctx.font='bold 42px sans-serif';ctx.fillText('รายงานยอดขายจากรายการขายจริง',pad,118);
+ ctx.fillStyle='#f4d9c6';ctx.font='25px sans-serif';ctx.fillText(from+' ถึง '+to+' · '+(shop===GLUR_TEST_SHOP_ID?'TEST':'LIVE'),pad,158);
+ let y=220,section='';
+ prepared.forEach((x,i)=>{if(x.section!==section){section=x.section;ctx.fillStyle='#a9572f';ctx.font='bold 29px sans-serif';ctx.fillText(section,pad,y);y+=40}
+  if(i%2===0){ctx.fillStyle='#fff';ctx.fillRect(pad,y-27,width-pad*2,x.h)}
+  ctx.fillStyle='#35271f';ctx.font='22px sans-serif';x.l.forEach((t,j)=>ctx.fillText(t,pad+14,y+j*30,650));
+  ctx.textAlign='right';ctx.font='bold 22px sans-serif';x.r.forEach((t,j)=>ctx.fillText(t,width-pad-14,y+j*30,330));ctx.textAlign='left';y+=x.h;
+ });
+ y+=25;ctx.fillStyle='#f3e6da';ctx.fillRect(pad,y,width-pad*2,82);ctx.fillStyle='#795a45';ctx.font='18px sans-serif';
+ ctx.fillText('รายงานนี้คำนวณจากรายการขายที่บันทึกจริง ไม่ใช่หลักฐานการปิดยอด',pad+18,y+32,width-pad*2-36);
+ ctx.fillText('ประวัติปิดยอดจะแสดงแยกต่างหากเมื่อมีการกดปิดยอดจริง',pad+18,y+60,width-pad*2-36);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+ const result=await glurDeliverPng(blob,'GLUR_'+(shop===GLUR_TEST_SHOP_ID?'TEST':'LIVE')+'_Sales_'+from+'_'+to+'.png','GLUR BAR · รายงานยอดขาย');
+ if(result==='shared')toast('เปิดเมนูแชร์แล้ว · เลือก LINE หรือบันทึกรูปภาพ');else if(result==='downloaded')toast('ดาวน์โหลดภาพรายงานยอดขายแล้ว');
+}
 function renderGlurClosingReport(){
  const defaults=glurCRDefaults(),from=glurCRFrom||defaults[0],to=glurCRTo||defaults[1];
  const live=new Map(); // Multi-session snapshots must not be compared to legacy daily 05:00 report
  const totals=glurCRRows.reduce((a,x)=>{a.revenue+=glurCRNum(x.revenue);a.cogs+=glurCRNum(x.cogs);a.expenses+=glurCRNum(x.expenses);a.qty+=glurCRNum(x.drinks_sold);return a},{revenue:0,cogs:0,expenses:0,qty:0});
  const rows=glurCRRows.map(x=>{const d={revenue:x.revenue,cogs:x.cogs,expenses:x.expenses,qty:x.drinks_sold};const deltaRevenue=glurCRNum(d.revenue)-glurCRNum(x.revenue),deltaCost=glurCRNum(d.cogs)-glurCRNum(x.cogs),deltaExpense=glurCRNum(d.expenses)-glurCRNum(x.expenses),deltaQty=glurCRNum(d.qty)-glurCRNum(x.drinks_sold);const changed=false;
  return `<div class="card"><div class="row between"><strong>${esc(x.business_date)} · รอบที่ ${esc(x.session_no||1)}</strong><span class="pill">บันทึกปิดยอด</span></div><div class="small muted">ปิดเมื่อ ${esc(new Date(x.closed_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))} · ผู้ปิด ${esc(x.closer_display_name||'ไม่บันทึกชื่อ ณ วันปิด')} · @${esc(x.closer_username||'ไม่ทราบไอดี')}</div><div class="tableline"><span>ยอดขาย ณ ปิดยอด</span><strong>${glurMoneySafe(x.revenue)}</strong></div><div class="tableline"><span>จำนวนแก้ว ณ ปิด</span><strong>${esc(x.drinks_sold)}</strong></div><div class="tableline"><span>กำไรหลังค่าใช้จ่าย ณ ปิด</span><strong>${glurMoneySafe(x.profit_after_expenses)}</strong></div>${x.note?`<div class="hint">${esc(x.note)}</div>`:''}${glurClosingRevisionLabel(x)}</div>`}).join('');
- shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · บน iPhone สามารถแชร์เข้า LINE หรือบันทึกรูปภาพได้</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">แชร์ / บันทึกภาพสรุปรายวัน</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">แชร์ / บันทึกภาพสรุปย้อนหลัง (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
- const flowDay=document.getElementById('glurFinDay');if(flowDay){flowDay.onchange=glurFinShowDailyFlows;glurFinShowDailyFlows()}
+ shell('รายงานปิดยอด',`<div class="hint">รายงาน Snapshot แยกตามรอบ (ตั้งแต่ติดตั้งระบบใหม่ใช้วันทำการ 03:00–02:59 และค่าใช้จ่ายตามเวลาบันทึกจริง) · ประวัติเดิมยังใช้รอบ 05:00 ตามที่เคยบันทึก</div><div class="card"><form id="glurCRForm" class="stack"><div class="formgrid"><div class="field"><label>จากวันที่</label><input type="date" name="from" value="${esc(from)}" required></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" max="${glurThaiBusinessToday()}" value="${esc(to)}" required></div></div><button class="btn full" type="submit" ${glurCRBusy?'disabled':''}>${glurCRBusy?'กำลังโหลด…':'↻ โหลดรายงาน'}</button></form>${glurCRError?`<div class="hint warn">${esc(glurCRError)}</div>`:''}</div>${glurCRLoaded?`<div class="card"><strong>ภาพสรุปยอดขายจากรายการขายจริง</strong><div class="hint">ดึงรายการขายตามช่วงวันที่ที่เลือกได้ แม้ยังไม่มีประวัติปิดยอด · แสดงยอดรายวัน เมนู และวัตถุดิบที่ใช้</div><button class="btn full" id="glurCRSalesPNG">🖼️ แชร์ / บันทึกภาพสรุปยอดขาย</button></div><div class="grid">${metric('จำนวนรอบที่ปิด',String(glurCRRows.length))}${metric('ยอดขาย ณ ปิดยอด',glurMoneySafe(totals.revenue))}${metric('กำไรขั้นต้น ณ ปิดยอด',glurMoneySafe(totals.revenue-totals.cogs))}${metric('จำนวนแก้ว ณ ปิดยอด',String(totals.qty))}</div><button class="btn secondary full" id="glurCRCSV" ${!glurCRRows.length?'disabled':''}>↓ ส่งออก CSV</button>${`<div class="card"><strong>ส่งออกรายงาน</strong><div class="hint">Excel สะสมตามช่วงวันที่ · ภาพรายวันสรุปครบในภาพเดียว พร้อมสต๊อกทุกหมวด · บน iPhone สามารถแชร์เข้า LINE หรือบันทึกรูปภาพได้</div><button class="btn secondary full" id="glurFinExcel">Excel (.xlsx)</button><label>วันที่สำหรับภาพ</label><select id="glurFinDay">${Array.from(new Set(glurCRRows.map(x=>x.business_date))).sort().reverse().map(day=>`<option value="${esc(day)}">${esc(day)} · ปิดยอดแล้ว</option>`).join("")}</select><button class="btn secondary full" id="glurFinImage">แชร์ / บันทึกภาพสรุปรายวัน</button><div id="glurFinFlows" aria-live="polite"></div><button class="btn secondary full" id="glurFinMonth">แชร์ / บันทึกภาพสรุปย้อนหลัง (.png)</button></div>`}<button class="btn secondary full" id="glurUsageOpen">📦 สรุปการใช้วัตถุดิบประจำเดือน</button><div class="section-title">รายละเอียดวันที่ปิดยอด</div>${rows||empty('ไม่มีวันที่ปิดยอดในช่วงนี้')}`:'<div class="hint">เลือกช่วงวันที่ แล้วกดโหลดรายงาน</div>'}<div class="hint">สรุปด้านบนรวมเฉพาะวันที่มีการปิดยอดแล้ว · ผู้ปิดแสดงเป็นรหัสบัญชีเพื่อไม่เดาชื่อจากข้อมูลที่ไม่ยืนยัน</div>`);
+ const flowDay=document.getElementById('glurFinDay');if(flowDay&&flowDay.value){flowDay.onchange=glurFinShowDailyFlows;glurFinShowDailyFlows()}const salesPng=document.getElementById('glurCRSalesPNG');if(salesPng)salesPng.onclick=async()=>{salesPng.disabled=true;try{await glurCRExportSalesPNG()}catch(e){toast('สร้างภาพยอดขายไม่สำเร็จ: '+(e.message||e))}finally{salesPng.disabled=false}};
  document.getElementById('glurCRForm').onsubmit=e=>{e.preventDefault();glurCRLoad(e.target.elements.from.value,e.target.elements.to.value)};
  const usageOpen=document.getElementById('glurUsageOpen');if(usageOpen)usageOpen.onclick=()=>setPage('monthly-usage');const b=document.getElementById('glurCRCSV');if(b)b.onclick=glurCRExport;for(const [id,kind] of [['glurFinExcel','xlsx'],['glurFinImage','png'],['glurFinMonth','png-month']]){const el=document.getElementById(id);if(el)el.onclick=async()=>{el.disabled=true;try{await glurTestFinanceExport(kind)}catch(e){toast('ส่งออกไม่สำเร็จ: '+(e.message||e))}finally{el.disabled=false}}}
 }
