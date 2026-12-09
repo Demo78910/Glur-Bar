@@ -1994,82 +1994,112 @@ const pbPrevAuth=showAuthenticated;
 showAuthenticated=function(user){pbPrevAuth(user);pbMode='list';glurLoadCostCatalog().then(()=>{if(page==='recipes')renderRecipes();if(page==='prebatch')pbRender()});pbLoad()};
 
 
-// Owner-only data management: server RPC checks membership and performs an atomic transaction.
-let glurResetAudit=[];
-async function glurLoadResetAudit(){
- if(!glurIsDeveloper())return;
- const {data,error}=await glurSupabase.from('glur_data_reset_audit')
-  .select('id,scope,reason,deleted_counts,requested_by,created_at')
-  .eq('shop_id',GLUR_SHOP_ID).order('created_at',{ascending:false}).limit(30);
- if(error){toast('โหลดประวัติล้างข้อมูลไม่ได้: '+error.message);return}
- glurResetAudit=data||[];
- if(page==='settings')renderSettings();
+// TEST workspace controls: reset disposable test activity and restore a saved starting balance.
+async function glurVerifyCurrentDeveloperPassword(password,username){
+ const {data:{session},error:sessionError}=await glurSupabase.auth.getSession();
+ if(sessionError||!session)throw Error('กรุณาเข้าสู่ระบบใหม่');
+ if((username||'').trim().toLowerCase()!=='owner002')throw Error('กรุณาใช้บัญชี owner002');
+ const response=await fetch(SUPABASE_URL+'/functions/v1/glur-login',{
+  method:'POST',
+  headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},
+  body:JSON.stringify({username:'owner002',password})
+ });
+ const login=await response.json().catch(()=>({}));
+ if(!response.ok||!login.access_token)throw Error('รหัสผ่าน owner002 ไม่ถูกต้อง');
+ const {data:verified,error:verifyError}=await glurSupabase.auth.getUser(login.access_token);
+ if(verifyError||verified?.user?.id!==currentUser.id)throw Error('ยืนยันบัญชี owner002 ไม่สำเร็จ');
 }
 function glurRenderResetPanel(){
  if(!glurIsDeveloper())return '';
  const test=GLUR_SHOP_ID===GLUR_TEST_SHOP_ID;
- const scopes=test?[['test-transactions','เริ่มทดสอบใหม่ · ล้างยอดทดลอง']]:[];
- const scopeLabel=Object.fromEntries(scopes);
  return `<section class="card" style="margin-top:16px;border:1px solid #664b32;border-radius:16px;padding:16px">
- <div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div><strong style="font-size:19px">จัดการข้อมูล</strong><div class="small muted">เฉพาะผู้พัฒนา · owner002</div></div><span style="border:1px solid ${test?'#e9b65b':'#c56a60'};border-radius:18px;padding:5px 11px;font-weight:800">${test?'🧪 TEST':'● LIVE'}</span></div>
- <p class="small muted" style="margin:12px 0">${test?'ล้างเฉพาะยอดขาย ค่าใช้จ่าย และการปิดยอด TEST · ไม่ลบสูตรหรือสต๊อก':'ปิดการรีเซตข้อมูล LIVE เพื่อป้องกันข้อมูลจริงเสียหาย'}</p>
- ${test?`<form id="glurResetForm" class="stack" autocomplete="off">
- <div class="field"><label>1. ต้องการล้างอะไร?</label><select name="scope" style="min-height:48px">${scopes.map(([v,l])=>`<option value="${v}" ${test&&v==='test-transactions'?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
- <div id="glurResetScopeHelp" class="small" style="background:#30261f;border-radius:10px;padding:12px;color:#eed7b8"></div>
- <div class="field"><label>2. เหตุผลในการล้าง</label><textarea name="reason" minlength="10" maxlength="1000" rows="2" required placeholder="เช่น เริ่มทดสอบยอดขายใหม่">${test?'เริ่มทดสอบยอดขาย TEST ใหม่':''}</textarea></div>
- <details style="border:1px solid #55453b;border-radius:12px;padding:12px"><summary style="cursor:pointer;font-weight:700">3. ยืนยันตัวตนและดำเนินการ</summary>
- <div class="small muted" style="margin:12px 0">เพื่อป้องกันการลบโดยไม่ตั้งใจ ต้องใช้บัญชีที่กำลังเข้าสู่ระบบอยู่และยืนยันรหัสผ่านอีกครั้ง</div>
- <div class="field"><label>ชื่อบัญชีผู้พัฒนา</label><input name="ownerUsername" type="text" required pattern="[a-z0-9_]{3,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner002"></div>
- <div class="field"><label>รหัสผ่านบัญชี</label><input name="password" type="password" required autocomplete="current-password" placeholder="รหัสผ่านที่ใช้เข้าสู่ระบบ"></div>
- <div class="field"><label>พิมพ์ข้อความยืนยันตามนี้</label><div id="glurResetPhrase" style="font-size:16px;font-weight:800;color:#ffd49a;padding:8px 0">RESET ${test?'TEST SALES':'SALES'}</div><input id="glurResetConfirmation" name="confirmation" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="พิมพ์ข้อความด้านบน" style="min-height:48px"></div>
- <label class="row small" style="align-items:flex-start;gap:9px"><input type="checkbox" name="backup" required style="width:auto;margin-top:3px">ฉันสำรองข้อมูลที่จำเป็นแล้วและเข้าใจว่าการลบย้อนกลับไม่ได้</label>
- <button class="btn danger full" type="submit" style="min-height:50px">ยืนยันล้างข้อมูล</button>
- </details></form>`:`<div class="small muted" style="padding:10px;border:1px solid #5c4638;border-radius:10px">ต้องการจัดการข้อมูลจริงให้ใช้ขั้นตอนสำรองและตรวจสอบแยกต่างหาก</div>`}
- <details style="margin-top:16px;border-top:1px solid #504037;padding-top:14px"><summary style="cursor:pointer;font-weight:700">ประวัติการล้างข้อมูล (${glurResetAudit.length})</summary>
- <div style="margin-top:10px">${glurResetAudit.length?glurResetAudit.map(a=>`<div class="item" style="padding:10px 0"><div><strong>${esc(scopeLabel[a.scope]||a.scope)}</strong><div class="small muted">${esc(glurSaleDate(a.created_at))} · ${esc(a.requested_by?.slice(0,8)||'')}</div><div class="small">${esc(a.reason)}</div></div></div>`).join(''):empty('ยังไม่มีประวัติ หรือยังไม่ได้โหลด')}</div>
- <button class="btn secondary full" id="glurResetAuditRefresh" type="button">โหลดประวัติใหม่</button></details>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+   <div><strong style="font-size:19px">พื้นที่ทดลอง TEST</strong><div class="small muted">เครื่องมือสำหรับ owner002</div></div>
+   <span style="border:1px solid ${test?'#e9b65b':'#c56a60'};border-radius:18px;padding:5px 11px;font-weight:800">${test?'🧪 TEST':'● LIVE'}</span>
+  </div>
+  ${test?`
+   <p class="small muted" style="margin:12px 0">ทดลองขาย รับสินค้า ผลิต Pre-batch ปิดยอด และออกรายงานได้เต็มรูปแบบ เมื่อต้องการเริ่มรอบใหม่ ระบบจะลบเฉพาะข้อมูลทดลองและคืนยอดสต๊อกตามยอดตั้งต้นที่บันทึกไว้</p>
+   <div style="border:1px solid #6a533c;border-radius:12px;padding:12px;margin:12px 0">
+    <strong>ขั้นที่ 1 · กำหนดยอดเริ่มต้น</strong>
+    <div class="small muted" style="margin:6px 0 10px">หลังจากคุณแก้ยอดสต๊อกให้ตรงกับของจริงแล้ว ให้บันทึกยอดปัจจุบันเป็นยอดตั้งต้นสำหรับการทดลองรอบถัดไป</div>
+    <form id="glurTestBaselineForm" class="stack" autocomplete="off">
+     <div class="field"><label>บัญชี</label><input name="username" value="owner002" readonly></div>
+     <div class="field"><label>รหัสผ่าน owner002</label><input name="password" type="password" required autocomplete="current-password" placeholder="ยืนยันรหัสผ่าน"></div>
+     <div class="field"><label>พิมพ์ข้อความยืนยัน</label><input name="confirmation" required autocomplete="off" autocapitalize="characters" placeholder="SAVE TEST BASELINE"></div>
+     <button class="btn secondary full" type="submit">บันทึกยอดปัจจุบันเป็นยอดตั้งต้น</button>
+    </form>
+   </div>
+   <div style="border:1px solid #9b5147;border-radius:12px;padding:12px;margin:12px 0">
+    <strong style="color:#f0a18f">ขั้นที่ 2 · ล้างข้อมูลทดลองและเริ่มใหม่</strong>
+    <div class="small muted" style="margin:6px 0 10px">ลบยอดขาย รายการรับสินค้า การเคลื่อนไหวสต๊อก การปิดยอด ค่าใช้จ่าย การผลิตทดลอง และประวัติรายงานของ TEST ทั้งหมดแบบถาวร ไม่มีการเก็บสำเนาข้อมูลทดลองไว้ สูตร สินค้า บัญชี และสิทธิ์ยังคงอยู่ ส่วนสต๊อกจะคืนเป็นยอดตั้งต้น</div>
+    <form id="glurTestWorkspaceResetForm" class="stack" autocomplete="off">
+     <div class="field"><label>บัญชี</label><input name="username" value="owner002" readonly></div>
+     <div class="field"><label>รหัสผ่าน owner002</label><input name="password" type="password" required autocomplete="current-password" placeholder="ยืนยันรหัสผ่าน"></div>
+     <div class="field"><label>พิมพ์ข้อความยืนยันให้ตรงทุกตัว</label><input name="confirmation" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESET TEST WORKSPACE"></div>
+     <label class="row small" style="align-items:flex-start;gap:9px"><input type="checkbox" name="understood" required style="width:auto;margin-top:3px">เข้าใจว่าข้อมูลทดลองทั้งหมดจะถูกลบถาวร และไม่สามารถกู้คืนได้</label>
+     <button class="btn danger full" type="submit" style="min-height:50px">ล้างข้อมูล TEST และเริ่มรอบใหม่</button>
+    </form>
+   </div>
+   <div class="small muted">ระบบนี้ล็อกการทำงานไว้ที่ TEST ID เท่านั้น · ปุ่มจะไม่ปรากฏใน LIVE · ไม่ลบสูตร/สินค้า/สมาชิก/สิทธิ์</div>
+  `:`
+   <div class="small muted" style="padding:12px;border:1px solid #5c4638;border-radius:10px">ปิดเครื่องมือล้างข้อมูลใน LIVE โดยสมบูรณ์ เพื่อป้องกันประวัติธุรกิจจริง</div>
+  `}
  </section>`;
 }
-const glurResetPreviousSettings=renderSettings;
+const glurTestResetPreviousSettings=renderSettings;
 renderSettings=function(){
- glurResetPreviousSettings();
+ glurTestResetPreviousSettings();
  if(!glurIsDeveloper())return;
- const app=document.getElementById('app');app.insertAdjacentHTML('beforeend',glurRenderResetPanel());
- const form=document.getElementById('glurResetForm');if(!form){const refresh=document.getElementById('glurResetAuditRefresh');if(refresh)refresh.onclick=glurLoadResetAudit;return;}
- const phrase=()=>{const code=form.elements.scope.value==='test-transactions'?'RESET TEST SALES':'RESET '+form.elements.scope.value.toUpperCase();document.getElementById('glurResetPhrase').textContent=code;form.elements.confirmation.placeholder='';form.elements.confirmation.value=''};
- form.elements.scope.onchange=phrase;phrase();
- const help=document.getElementById('glurResetScopeHelp');const updateHelp=()=>{const descriptions={'test-transactions':'ล้างยอดขาย ค่าใช้จ่าย และประวัติปิดยอดเฉพาะ TEST · เก็บสูตรและสต๊อกปัจจุบันไว้'};help.textContent=descriptions[form.elements.scope.value]||''};form.elements.scope.addEventListener('change',updateHelp);updateHelp();
- document.getElementById('glurResetAuditRefresh').onclick=glurLoadResetAudit;
- form.onsubmit=async e=>{
-  e.preventDefault();const scope=form.elements.scope.value,reason=form.elements.reason.value.trim();
-  const confirmation=form.elements.confirmation.value.trim(),password=form.elements.password.value,ownerUsername=form.elements.ownerUsername.value.trim().toLowerCase();
-  if(scope!=='test-transactions'||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID){toast('อนุญาตเฉพาะการล้างยอดทดลอง TEST');return;}
-  if(reason.length<10||confirmation!==(scope==='test-transactions'?'RESET TEST SALES':'RESET '+scope.toUpperCase())||!form.elements.backup.checked){toast('กรุณาตรวจสอบคำยืนยัน เหตุผล และการสำรองข้อมูล');return}
-  if(!confirm('ยืนยันล้างยอดทดลอง TEST?\\nยอดขาย ค่าใช้จ่าย และประวัติปิดยอดจะถูกลบ แต่สูตรและสต๊อกปัจจุบันยังอยู่'))return;
-  const btn=form.querySelector('[type=submit]');btn.disabled=true;
+ const app=document.getElementById('app');
+ app.insertAdjacentHTML('beforeend',glurRenderResetPanel());
+ if(GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)return;
+
+ const baselineForm=document.getElementById('glurTestBaselineForm');
+ if(baselineForm)baselineForm.onsubmit=async e=>{
+  e.preventDefault();
+  const btn=baselineForm.querySelector('[type=submit]');
+  btn.disabled=true;
   try{
-   const {data:{session},error:sessionError}=await glurSupabase.auth.getSession();
-   if(sessionError||!session)throw Error('กรุณาเข้าสู่ระบบใหม่');
-   if(!/^[a-z0-9_]{3,30}$/.test(ownerUsername))throw Error('กรุณากรอก Username ของ Owner ให้ถูกต้อง');
-   const response=await fetch(SUPABASE_URL+'/functions/v1/glur-login',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY},body:JSON.stringify({username:ownerUsername,password})});
-   const login=await response.json().catch(()=>({}));
-   if(!response.ok||!login.access_token)throw Error('รหัสผ่าน Owner ไม่ถูกต้อง');
-   const {data:verified,error:verifyError}=await glurSupabase.auth.getUser(login.access_token);
-   if(verifyError||verified?.user?.id!==currentUser.id)throw Error('ยืนยันบัญชี Owner ไม่สำเร็จ');
-   // Do not replace current session: RPC runs as currently logged-in Owner.
-   if(scope==='test-transactions'&&GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)throw Error('TEST only');
-   const {data,error}=scope==='test-transactions'?await glurSupabase.rpc('glur_reset_test_transactions',{p_shop_id:GLUR_SHOP_ID,p_reason:reason,p_confirmation:confirmation}):await glurSupabase.rpc('glur_owner_reset_data',{p_shop_id:GLUR_SHOP_ID,p_scope:scope,p_reason:reason,p_confirmation:confirmation});
+   if(GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)throw Error('คำสั่งนี้ใช้ได้เฉพาะ TEST');
+   const username=baselineForm.elements.username.value;
+   const password=baselineForm.elements.password.value;
+   if(baselineForm.elements.confirmation.value.trim()!=='SAVE TEST BASELINE')throw Error('ข้อความยืนยันไม่ถูกต้อง');
+   await glurVerifyCurrentDeveloperPassword(password,username);
+   const {data,error}=await glurSupabase.rpc('glur_test_save_workspace_baseline',{
+    p_shop_id:GLUR_TEST_SHOP_ID,p_confirmation:'SAVE TEST BASELINE'
+   });
    if(error)throw error;
-   toast('ล้างข้อมูลสำเร็จ');console.info('GLUR reset result',data);
-   await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts(),glurLoadExpenses(),pbLoad(),glurLoadResetAudit()]);
+   toast('บันทึกยอดตั้งต้น TEST แล้ว · '+(data?.stock_items??0)+' รายการ');
+   baselineForm.reset();baselineForm.elements.username.value='owner002';
+  }catch(err){toast('บันทึกยอดตั้งต้นไม่สำเร็จ: '+(err.message||err))}
+  finally{btn.disabled=false;baselineForm.elements.password.value=''}
+ };
+
+ const resetForm=document.getElementById('glurTestWorkspaceResetForm');
+ if(resetForm)resetForm.onsubmit=async e=>{
+  e.preventDefault();
+  const btn=resetForm.querySelector('[type=submit]');
+  btn.disabled=true;
+  try{
+   if(GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)throw Error('คำสั่งนี้ใช้ได้เฉพาะ TEST');
+   const username=resetForm.elements.username.value;
+   const password=resetForm.elements.password.value;
+   if(resetForm.elements.confirmation.value.trim()!=='RESET TEST WORKSPACE')throw Error('ข้อความยืนยันไม่ถูกต้อง');
+   if(!resetForm.elements.understood.checked)throw Error('กรุณายืนยันว่าเข้าใจการลบถาวร');
+   if(!confirm('ลบข้อมูลทดลอง TEST ทั้งหมดถาวร และคืนยอดสต๊อกตามยอดตั้งต้นใช่หรือไม่?\\nสูตร สินค้า สมาชิก และสิทธิ์จะยังอยู่'))return;
+   await glurVerifyCurrentDeveloperPassword(password,username);
+   const {data,error}=await glurSupabase.rpc('glur_reset_test_workspace',{
+    p_shop_id:GLUR_TEST_SHOP_ID,p_confirmation:'RESET TEST WORKSPACE'
+   });
+   if(error)throw error;
+   toast('ล้างข้อมูลทดลองสำเร็จ · เริ่มรอบใหม่ได้แล้ว');
+   console.info('GLUR TEST workspace reset counts',data?.deleted_counts||{});
+   await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts(),glurLoadExpenses(),pbLoad()]);
    if(page==='settings')renderSettings();
   }catch(err){toast('ล้างข้อมูลไม่สำเร็จ: '+(err.message||err))}
-  finally{btn.disabled=false;form.elements.password.value=''}
+  finally{btn.disabled=false;resetForm.elements.password.value=''}
  };
 };
-const glurResetPreviousSetPage=setPage;
-setPage=function(p){glurResetPreviousSetPage(p);if(p==='settings'&&glurAdjustRole==='owner')glurLoadResetAudit()};
-
 
 // GLUR BAR Daily Closing + Profit Analytics (Supabase read-only reports + immutable close snapshots)
 let glurProfitMonth='',glurProfitData=null,glurProfitStock=null,glurProfitBusy=false,glurProfitError='';
