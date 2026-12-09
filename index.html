@@ -536,6 +536,10 @@ input,select,textarea{border-radius:12px!important;min-height:46px;font-size:16p
 <script>
 const SUPABASE_URL =
   "https://kjgbhvdisgroxoypqytm.supabase.co";
+const GLUR_EXPECTED_SUPABASE_PROJECT_ID = "kjgbhvdisgroxoypqytm";
+if (!SUPABASE_URL.startsWith("https://" + GLUR_EXPECTED_SUPABASE_PROJECT_ID + ".supabase.co")) {
+  throw new Error("GLUR TEST environment identity mismatch — all writes blocked");
+}
 const SUPABASE_KEY =
   "sb_publishable_79l1-wmkEnRXwKhfXa9UBQ_KGr9n4pM";
 const glurSupabase = window.supabase.createClient(
@@ -549,7 +553,9 @@ let db=blank(),page='dashboard';
 const GLUR_LIVE_SHOP_ID='bdd83213-8d38-42d7-bd35-835506dc25ac';
 const GLUR_TEST_SHOP_ID='e15ec9b2-3c5a-48a0-a927-cdb0c2a8d6af';
 let glurModeDeveloper=false;
-let GLUR_SHOP_ID=sessionStorage.getItem('glur_selected_mode')==='LIVE'?GLUR_LIVE_SHOP_ID:GLUR_TEST_SHOP_ID;
+const GLUR_ENVIRONMENT='TEST';
+const GLUR_SHOP_ID=GLUR_TEST_SHOP_ID;
+try{sessionStorage.setItem('glur_selected_mode','TEST')}catch(_){/* TEST remains hard-coded */}
 let cloudStock=[],cloudReady=false,cloudError='';
 
 function loadDB(){return blank()}
@@ -1449,7 +1455,16 @@ function glurRenderCustomCocktail(){
   if(shortages.length){toast('สต๊อกไม่พอ: '+shortages.join(', '));return}
   if(!confirm(`ขาย ${name} × ${qty} แก้ว\nยอดรวม ${money(price*qty)}\nตัดสต๊อก ${items.length} ชนิด · ไม่ตัดสต๊อก ${extras.length} ชนิด\n\nยืนยันตัดสต๊อก?`))return;
   glurCustomBusy=true;glurRenderCustomCocktail();
-  try{const {error}=await glurSupabase.rpc('glur_record_custom_cocktail_v2',{p_shop_id:GLUR_SHOP_ID,p_name:name,p_unit_price:price,p_quantity:qty,p_ingredients:items,p_nonstock:extras,p_note:glurCustomNote.trim()||null});if(error)throw error;toast('บันทึก Custom Cocktail สำเร็จ');glurCustomRows=[{stock_id:'',quantity:'30'}];glurCustomPrice='320';glurCustomNote='';glurCustomOpen=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(page==='sales')renderGlurSales()}catch(err){toast('บันทึกไม่สำเร็จ: '+(err.message||err))}finally{glurCustomBusy=false;glurRenderCustomCocktail()}
+  try{
+   const customNote=glurCustomNote.trim()||null;
+   const fingerprint=JSON.stringify([GLUR_SHOP_ID,currentUser?.id,name,price,qty,items,extras,customNote]);
+   const pendingKey='glur_custom_pending_'+GLUR_SHOP_ID+'_'+(currentUser?.id||'unknown');
+   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch(_){}
+   if(!pending||pending.fingerprint!==fingerprint){pending={fingerprint,key:crypto.randomUUID()};sessionStorage.setItem(pendingKey,JSON.stringify(pending))}
+   const {error}=await glurSupabase.rpc('glur_record_custom_cocktail_v2',{p_shop_id:GLUR_SHOP_ID,p_name:name,p_unit_price:price,p_quantity:qty,p_ingredients:items,p_nonstock:extras,p_note:customNote,p_request_key:pending.key});
+   if(error)throw error;
+   sessionStorage.removeItem(pendingKey);
+   toast('บันทึก Custom Cocktail สำเร็จ');glurCustomRows=[{stock_id:'',quantity:'30'}];glurCustomPrice='320';glurCustomNote='';glurCustomOpen=false;await Promise.all([loadCloudStock(),loadGlurSales()]);if(page==='sales')renderGlurSales()}catch(err){toast('บันทึกไม่สำเร็จ: '+(err.message||err))}finally{glurCustomBusy=false;glurRenderCustomCocktail()}
  };
  preview();
 }
@@ -1820,8 +1835,7 @@ function renderCosts(){
  document.querySelectorAll('[data-expense-delete]').forEach(b=>b.onclick=async()=>{if(glurAdjustRole!=='owner')return;const x=glurExpenses.find(e=>e.id===b.dataset.expenseDelete);if(!x)return;const reason=prompt('เหตุผลที่ยกเลิกค่าใช้จ่าย '+x.name+' ('+money(x.amount)+')\nกรอกเหตุผลอย่างน้อย 5 ตัวอักษร');if(reason===null)return;if(reason.trim().length<5){toast('กรุณากรอกเหตุผลอย่างน้อย 5 ตัวอักษร');return}if(!confirm('ยืนยันยกเลิกค่าใช้จ่ายนี้? ระบบจะเก็บประวัติไว้'))return;b.disabled=true;const {error}=await glurSupabase.rpc('glur_cancel_expense',{p_expense_id:x.id,p_reason:reason.trim()});if(error){toast('ยกเลิกไม่ได้: '+error.message);b.disabled=false;return}toast('ยกเลิกค่าใช้จ่ายและบันทึกประวัติแล้ว');await glurLoadExpenses()});
 }
 function renderSettings(){
- shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div><div class="card ${glurIsDeveloper()?'':'hidden'}" id="glurClonePanel"><div class="section-title" style="margin-top:0">Clone LIVE → TEST (นักพัฒนา)</div><p class="small muted">แทนที่ข้อมูลหลักใน TEST ด้วย LIVE: สต๊อก สูตร Pre-Batch และต้นทุน · ล้างประวัติการขาย/สต๊อกของ TEST เพื่อเริ่มทดลองใหม่ · LIVE ไม่เปลี่ยน · สำรอง TEST ก่อนทุกครั้ง</p><button type="button" class="btn secondary full" id="glurCloneLiveTest">ตรวจสอบและ Clone LIVE → TEST</button><p class="small muted" id="glurCloneStatus">ต้องเข้าสู่ระบบด้วยบัญชี Owner</p></div>`);
- document.getElementById('glurCloneLiveTest').onclick=async()=>{if(!glurIsDeveloper()){toast('เฉพาะนักพัฒนาเท่านั้น');return}const status=document.getElementById('glurCloneStatus');const button=document.getElementById('glurCloneLiveTest');button.disabled=true;status.textContent='กำลังตรวจสอบสิทธิ์ Owner และความพร้อม...';try{const {data:preview,error:pe}=await glurSupabase.rpc('glur_owner_clone_preview');if(pe)throw pe;if(preview?.ready_to_execute!==true){const blockers=Array.isArray(preview?.blockers)?preview.blockers.join(' | '):'ระบบยังไม่ผ่านการตรวจสอบความปลอดภัย';status.textContent='ยังไม่สามารถ Clone ได้: '+blockers;toast('Clone ถูกระงับเพื่อป้องกันข้อมูลเสียหาย');return;}const backup=preview?.test_backup||'ไม่ทราบ';if(!confirm('ยืนยัน Clone LIVE → TEST?\\nข้อมูลสต๊อก สูตร Pre-Batch และต้นทุน TEST จะถูกแทนที่\\nประวัติการขายและเคลื่อนไหว TEST จะถูกล้าง\\nLIVE ไม่เปลี่ยน\\nBackup ล่าสุด: '+backup))return;const phrase=prompt('พิมพ์ CLONE LIVE TO TEST เพื่อยืนยัน');if(phrase!=='CLONE LIVE TO TEST'){status.textContent='ยกเลิกการ Clone';return}status.textContent='กำลังสำรอง TEST และ Clone...';const {data,error}=await glurSupabase.rpc('glur_owner_clone_live_to_test',{p_confirm:phrase});if(error)throw error;status.textContent='Clone สำเร็จ · สต๊อก '+data.stock+' · สูตร '+data.recipes+' · Pre-Batch '+data.prebatch+' · Backup '+data.backup_id;await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts()]);toast('Clone LIVE → TEST สำเร็จ');}catch(err){status.textContent='Clone ไม่สำเร็จ: '+(err.message||String(err));toast('Clone ไม่สำเร็จ')}finally{button.disabled=false}};
+ shell('ข้อมูล Cloud และสำรองข้อมูล',`<div class="hint">GLUR BAR ใช้ Supabase เป็นฐานข้อมูลหลัก ไม่ใช้ localStorage เก็บข้อมูลธุรกิจแล้ว · การดาวน์โหลดเป็นไฟล์สำรองสำหรับเก็บไว้เท่านั้น ไม่ใช่การสำรองทั้งฐานข้อมูลหรือสมาชิก</div><div class="grid">${metric('วัตถุดิบ',cloudStock.length+' รายการ')}${metric('สูตร',cloudRecipes.length+' สูตร')}${metric('ยอดขายที่โหลด',glurSales.length+' รายการ')}${metric('ค่าใช้จ่ายที่โหลด',glurExpenses.length+' รายการ')}</div><div class="card"><button class="btn full" id="glurExportCloud">ดาวน์โหลดข้อมูล Cloud ที่โหลดได้ (JSON)</button><p class="small muted">ข้อมูลยอดขายและค่าใช้จ่ายอาจถูกจำกัดจำนวนตามการโหลด ไม่ใช่ไฟล์กู้คืน Supabase โดยอัตโนมัติ</p><button class="btn secondary full" id="glurReloadCloud">↻ โหลดข้อมูลใหม่</button></div>`);
  document.getElementById('glurExportCloud').onclick=()=>downloadBlob(JSON.stringify({app:'GLUR BAR',exportedAt:new Date().toISOString(),shop_id:GLUR_SHOP_ID,partial_export:true,stock:cloudStock,recipes:cloudRecipes,sales:glurSales,sale_items:glurSaleItems,sale_ingredients:glurSaleIngredients,receipts:cloudReceipts,expenses:glurExpenses},null,2),'glur-cloud-partial-'+dateNow()+'.json','application/json');
  document.getElementById('glurReloadCloud').onclick=async()=>{await Promise.all([loadCloudStock(),loadCloudRecipes(),loadGlurSales(),loadCloudReceipts(),glurLoadExpenses()]);renderSettings();toast('โหลดข้อมูล Cloud ใหม่แล้ว')};
 }
@@ -3149,41 +3163,19 @@ body:not(.glur-test-mode) #glurModeLabel{background:#fff!important;color:#1c2921
 #recipeCloudForm .glur-recipe-ingredient>.glur-ingredient-bottom>button{display:block!important;flex:0 0 50px!important;width:50px!important;min-width:50px!important;min-height:48px!important;box-sizing:border-box!important;padding:8px!important}
 </style>
 <script>
-// Two independent Supabase shop scopes. A full reload prevents cross-mode UI cache reuse.
+// Staging safety: this build is TEST-only. LIVE switching is intentionally unavailable.
 (function(){
- const isTest=()=>GLUR_SHOP_ID===GLUR_TEST_SHOP_ID;
  const bar=document.createElement('div');bar.id='glurModeBar';
- bar.innerHTML='<strong id="glurModeLabel"></strong><button type="button" id="glurModeToggle"></button>';
- document.getElementById('glurAccount').insertAdjacentElement('afterend',bar);
+ bar.innerHTML='<strong id="glurModeLabel">🧪 TEST · ฐานข้อมูลทดลองแยกจาก LIVE</strong>';
+ const account=document.getElementById('glurAccount');
+ if(account)account.insertAdjacentElement('afterend',bar);
  function paint(){
-  document.body.classList.toggle('glur-test-mode',isTest());
-  document.getElementById('glurModeLabel').textContent=isTest()?'🧪 TEST · ข้อมูลทดลอง':'● LIVE · ข้อมูลร้านจริง';
-  document.getElementById('glurModeToggle').textContent=isTest()?'กลับ LIVE':'สลับไป TEST';
-  if(currentUser&&glurModeDeveloper)bar.style.removeProperty('display');else bar.style.setProperty('display','none','important');
- }
- async function toggle(){
-  if(!currentUser||!glurModeDeveloper)return;
-  const target=isTest()?'LIVE':'TEST';
-  const btn=document.getElementById('glurModeToggle');btn.disabled=true;
-  try{
-   const {data:developer,error:developerError}=await glurSupabase.rpc('glur_is_developer',{p_shop_id:GLUR_SHOP_ID});
-   if(developerError||developer!==true)throw Error('เฉพาะนักพัฒนาเท่านั้น');
-   if(target==='TEST'){
-    const {data:auth,error:authError}=await glurSupabase.auth.getUser();
-    if(authError||!auth?.user)throw Error('กรุณาเข้าสู่ระบบใหม่');
-    const {data,error}=await glurSupabase.from('glur_members').select('role')
-      .eq('shop_id',GLUR_TEST_SHOP_ID).eq('user_id',auth.user.id).limit(1);
-    if(error)throw error;
-    if(!data?.some(x=>x.role==='owner'))throw Error('บัญชีนี้ยังไม่มีสิทธิ์ Owner ในร้าน TEST');
-   }
-   if(!confirm(target==='TEST'?'เข้าโหมด TEST? ข้อมูลจะถูกบันทึกในร้านทดลอง ไม่ใช่ LIVE':'กลับไปโหมด LIVE? การขายและการตัดสต๊อกจะเป็นข้อมูลจริง'))return;
-   sessionStorage.setItem('glur_selected_mode',target);
-   location.reload();
-  }catch(e){alert('สลับโหมดไม่ได้: '+(e.message||e))}
-  finally{btn.disabled=false}
+  document.body.classList.add('glur-test-mode');
+  const label=document.getElementById('glurModeLabel');
+  if(label)label.textContent='🧪 TEST · ฐานข้อมูลทดลองแยกจาก LIVE';
+  bar.style.display='block';
  }
  window.glurPaintMode=paint;
- document.getElementById('glurModeToggle').addEventListener('click',toggle);
  const previousAuth=showAuthenticated;
  showAuthenticated=function(user){previousAuth(user);paint()};
  paint();
@@ -3519,71 +3511,7 @@ function glurClosingRevisionLabel(x){return x.cost_revised_at?`<details class="h
  }
 })();
 </script>
-<script id="glur-recipe-import-live-to-test-v1">
-(function(){
- function addImportButton(kind){
-  if(!glurIsDeveloper()||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID||document.getElementById('glurImportLiveRecipe'))return;
-  const app=document.getElementById('app'),button=document.createElement('button');
-  button.id='glurImportLiveRecipe';button.className='btn secondary full';button.style.marginBottom='12px';
-  button.textContent='⇩ ดึงสูตรจาก LIVE';button.onclick=()=>openImport(kind);
-  app.insertBefore(button,app.children[1]||null);
- }
- if(typeof renderRecipes==='function'){
-  const oldRecipes=renderRecipes;
-  renderRecipes=function(){oldRecipes.apply(this,arguments);if(typeof recipeDetailId!=='undefined'&&!recipeDetailId)addImportButton('cocktail')};
- }
- if(typeof pbRender==='function'){
-  const oldPb=pbRender;
-  pbRender=function(){oldPb.apply(this,arguments);if(typeof pbMode!=='undefined'&&pbMode==='list')addImportButton('prebatch')};
- }
- async function openImport(kind){
-  if(!glurIsDeveloper()||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)return;
-  document.getElementById('glurImportLiveDialog')?.remove();
-  const dialog=document.createElement('dialog');dialog.id='glurImportLiveDialog';
-  dialog.style.cssText='width:calc(100% - 24px);max-width:520px;max-height:85dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px';
-  dialog.innerHTML='<div class="row between"><strong>ดึงสูตร '+(kind==='cocktail'?'ค็อกเทล':'Pre-batch')+' จาก LIVE</strong><button type="button" class="btn secondary smallbtn" data-close>ปิด</button></div><p class="small muted">จับคู่ชื่อและหน่วยส่วนผสมให้ตรงกับ TEST ทุกตัว รวมส่วนผสมนอกสต๊อกและสต๊อกผลผลิต ใช้ต้นทุนของ TEST</p><div class="field"><label>เลือกสูตรใน TEST</label><select data-recipe disabled><option>กำลังโหลด…</option></select></div><div data-preview style="margin-top:12px"></div><button type="button" class="btn full" data-import disabled style="margin-top:12px">ดึงสูตรมาใช้ใน TEST</button>';
-  document.body.appendChild(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
-  const select=dialog.querySelector('[data-recipe]'),preview=dialog.querySelector('[data-preview]'),button=dialog.querySelector('[data-import]');
-  let selected=null,serial=0,busy=false;
-  try{
-   let q=glurSupabase.from(kind==='cocktail'?'glur_recipes':'glur_prebatch_recipes').select('id,name').eq('shop_id',GLUR_LIVE_SHOP_ID).order('name');
-   if(kind==='cocktail')q=q.eq('is_active',true);
-   const {data,error}=await q;if(error)throw error;if(!dialog.isConnected)return;
-   select.innerHTML='<option value="">— เลือกสูตร —</option>'+(data||[]).map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('');
-   select.disabled=false;if(!data?.length)preview.textContent='ยังไม่มีสูตรใน TEST';
-  }catch(e){preview.textContent='โหลดสูตรไม่ได้: '+(e.message||e);return}
-  select.onchange=async()=>{
-   const request=++serial;selected=null;button.disabled=true;preview.textContent=select.value?'กำลังตรวจชื่อส่วนผสม…':'';
-   if(!select.value)return;
-   try{
-    const {data,error}=await glurSupabase.rpc('glur_import_live_recipe',{p_kind:kind,p_recipe_id:select.value,p_apply:false,p_replace:false});
-    if(error)throw error;if(request!==serial||!dialog.isConnected)return;selected=data;
-    preview.innerHTML='<strong>'+esc(data.name)+'</strong><div class="small" style="margin-top:8px">'+(data.ingredients||[]).map(n=>'<div>✓ '+esc(n)+'</div>').join('')+'</div>'+
-     (data.issues||[]).map(n=>'<div class="hint warn">'+esc(n)+'</div>').join('')+
-     (data.ready?'<div class="hint">ส่วนผสมตรงกันครบ พร้อมดึงมาใช้</div>':'')+
-     (data.existing?'<label class="small" style="display:flex;align-items:flex-start;gap:8px;margin-top:10px"><input type="checkbox" data-replace style="width:20px;min-height:20px;flex:none">แทนที่สูตรชื่อเดียวกันใน TEST สำหรับใช้งานต่อไป ประวัติยอดขายและการผลิตเดิมคงเดิม</label>':'');
-    const replacement=preview.querySelector('[data-replace]');
-    const enable=()=>button.disabled=!selected?.ready||(selected.existing&&!replacement?.checked);
-    if(replacement)replacement.onchange=enable;enable();
-   }catch(e){if(request===serial)preview.textContent='ตรวจสอบไม่ได้: '+(e.message||e)}
-  };
-  button.onclick=async()=>{
-   if(busy||!selected?.ready||GLUR_SHOP_ID!==GLUR_TEST_SHOP_ID)return;
-   const replace=!!preview.querySelector('[data-replace]')?.checked;
-   if(selected.existing&&!replace)return;
-   if(!confirm((replace?'แทนที่':'เพิ่ม')+'สูตร '+selected.name+' ใน TEST?\nดึงเฉพาะสูตร ใช้วัตถุดิบและต้นทุนของ TEST'))return;
-   busy=true;button.disabled=true;select.disabled=true;
-   try{
-    const {error}=await glurSupabase.rpc('glur_import_live_recipe',{p_kind:kind,p_recipe_id:select.value,p_apply:true,p_replace:replace});if(error)throw error;
-    dialog.close();toast('ดึงสูตรมาใช้ใน TEST แล้ว');
-    if(kind==='cocktail')await loadCloudRecipes();else await pbLoad();
-   }catch(e){preview.textContent='ดึงสูตรไม่สำเร็จ: '+(e.message||e);button.disabled=false;select.disabled=false}
-   finally{busy=false}
-  };
- }
-})();
-</script>
+
 
 
 <script id="glur-regency-requisition-v2">
