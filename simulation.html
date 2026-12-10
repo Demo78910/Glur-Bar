@@ -47,6 +47,7 @@ footer{margin-top:24px;color:var(--muted);font-size:12px}
 </main>
 <script>
 const KEY='glur_test_simulation_lab_v1';
+const INIT_KEY='glur_test_simulation_lab_initialized_v1';
 const demoRecipes={
 'Bee My Glur':{price:320,ingredients:[['Lime Juice','ml',20,.0534,1000],['Olmeca Gold 700ml','ml',45,1.2857,1000],['ไข่ขาว OVF 450ml','ml',20,.1933,450],['น้ำผึ้งเวชพงศ์','ml',20,.4145,500]]},
 'Chadum Chadum':{price:280,ingredients:[['Gilbey’s 1L','ml',20,.504,1000],['PeachTree','ml',50,1.1114,700],['ชาไทยไซรัป','ml',80,.062,1000]]},
@@ -113,6 +114,7 @@ document.getElementById('sampleBtn').onclick=()=>{if(rows.length&&!confirm('แ�
 document.getElementById('clearBtn').onclick=()=>{if(!confirm('ล้างข้อมูลจำลองทั้งหมดในเบราว์เซอร์นี้หรือไม่?'))return;rows=[];save();render()};
 document.getElementById('exportBtn').onclick=()=>{const header=['date','menu','qty','price','ingredient','unit','qty_per_glass','cost_per_unit','opening_stock'];const csv=[header.join(','),...rows.map(r=>header.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='GLUR_TEST_simulation.csv';a.click();URL.revokeObjectURL(a.href)};
 document.getElementById('reportBtn').onclick=()=>window.print();
-try{rows=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){rows=[]}render();
+try{rows=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){rows=[]}
+if(!localStorage.getItem(INIT_KEY)){localStorage.setItem(INIT_KEY,'1');loadDemo()}else{render()}
 </script>
 </body></html>
