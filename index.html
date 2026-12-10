@@ -2075,11 +2075,8 @@ async function glurRunTestSimulation(){
     if(findError)throw findError;
     if((existing||[]).length){completedSales++;continue}
     const requestKey=crypto.randomUUID();
-    const {error}=await glurSupabase.rpc('glur_record_backdated_sale',{p_shop_id:GLUR_TEST_SHOP_ID,p_recipe_id:p.recipe.id,p_quantity:p.qty,p_note:'TEST simulation '+runId+' '+p.date,p_business_date:day.date,p_request_key:requestKey});
+    const {error}=await glurSupabase.rpc('glur_record_backdated_sale',{p_shop_id:GLUR_TEST_SHOP_ID,p_recipe_id:p.recipe.id,p_quantity:p.qty,p_note:note,p_business_date:day.date,p_request_key:requestKey});
     if(error)throw Error(day.date+' / '+p.recipe.name+': '+error.message);
-    // Save a stable audit marker so a retry can identify the already-created sale.
-    const {error:markError}=await glurSupabase.from('glur_sales').update({note:note}).eq('shop_id',GLUR_TEST_SHOP_ID).eq('request_key',requestKey);
-    if(markError)throw markError;
     completedSales++;
    }
    const closingNote='[SIMULATION:'+runId+'] DAILY CLOSE';
