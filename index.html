@@ -2056,14 +2056,25 @@ async function glurRunTestSimulation(){
  const from=document.getElementById('glurSimFrom')?.value;
  const to=document.getElementById('glurSimTo')?.value;
  const ids=[...document.querySelectorAll('[data-glur-sim-recipe]:checked')].map(x=>x.value);
- const sim=glurBuildSimulationPlan(from,to,ids);
- const runId=crypto.randomUUID();
+ let sim,runId;
+ let pending=null;
+ try{pending=JSON.parse(localStorage.getItem('glurTestSimulationPending')||'null')}catch(_){pending=null}
+ if(pending&&pending.runId&&Array.isArray(pending.rows)){
+  const selected=pending.recipeIds.map(id=>cloudRecipes.find(r=>r.id===id)).filter(Boolean);
+  if(selected.length!==pending.recipeIds.length)throw Error('มีงานจำลองค้าง แต่สูตรบางรายการไม่พร้อม กรุณาตรวจสูตรก่อนทำต่อ');
+  sim={from:pending.from,to:pending.to,days:pending.days,selected,plan:pending.rows.map(x=>({date:x.date,qty:x.qty,recipe:cloudRecipes.find(r=>r.id===x.recipeId)}))};
+  runId=pending.runId;
+ }else{
+  sim=glurBuildSimulationPlan(from,to,ids);
+  runId=crypto.randomUUID();
+ }
  const tag='[SIMULATION:'+runId+']';
  const daily=[];
  for(const p of sim.plan){let day=daily.find(x=>x.date===p.date);if(!day){day={date:p.date,rows:[],qty:0,revenue:0};daily.push(day)}day.rows.push(p);day.qty+=p.qty;day.revenue+=p.qty*Number(p.recipe.selling_price||0)}
  const totalQty=daily.reduce((n,d)=>n+d.qty,0),totalRevenue=daily.reduce((n,d)=>n+d.revenue,0);
  const preview=daily.map(d=>d.date+': '+d.rows.filter(x=>x.qty).map(x=>x.recipe.name+' × '+x.qty).join(', '||'')+' ('+d.qty+' แก้ว)').join('\\n');
- if(!confirm('ยืนยันจำลอง '+sim.days+' วัน / '+sim.selected.length+' เมนู?\\n\\n'+preview+'\\n\\nรวม '+totalQty+' แก้ว · ยอดขายประมาณ '+money(totalRevenue)+'\\nระบบจะตัดสต็อกตามสูตรจริงและปิดยอดแยกวัน ไม่เติมสต็อกอัตโนมัติ'))return {cancelled:true};
+ if(!confirm((pending?'ทำงานจำลองที่ค้างไว้ต่อ':'ยืนยันจำลอง '+sim.days+' วัน / '+sim.selected.length+' เมนู?')+'\\n\\n'+preview+'\\n\\nรวม '+totalQty+' แก้ว · ยอดขายประมาณ '+money(totalRevenue)+'\\nระบบจะตัดสต็อกตามสูตรจริงและปิดยอดแยกวัน ไม่เติมสต็อกอัตโนมัติ'))return {cancelled:true};
+ if(!pending)localStorage.setItem('glurTestSimulationPending',JSON.stringify({runId,from:sim.from,to:sim.to,days:sim.days,recipeIds:sim.selected.map(x=>x.id),rows:sim.plan.map(x=>({date:x.date,recipeId:x.recipe.id,qty:x.qty}))}));
  const output=document.getElementById('glurTestSimulationResult');
  let completedSales=0,completedClosings=0;
  try{
@@ -2095,6 +2106,7 @@ async function glurRunTestSimulation(){
   const {data:closings,error:closingError}=await glurSupabase.from('glur_daily_closings').select('id,business_date,revenue,cogs,gross_profit,drinks_sold,sale_transactions,note').eq('shop_id',GLUR_TEST_SHOP_ID).eq('note','[SIMULATION:'+runId+'] DAILY CLOSE');
   if(closingError)throw closingError;
   if((closings||[]).length!==daily.length)throw Error('สร้างยอดขายแล้ว แต่ตรวจสอบยอดปิดได้ '+(closings||[]).length+'/'+daily.length+' วัน กรุณากดทำต่ออีกครั้ง');
+  localStorage.removeItem('glurTestSimulationPending');
   return {runId,sales:sales?.length||0,closings:closings.length,drinks:(sales||[]).reduce((n,x)=>n+Number(x.quantity_sold||0),0),total:(sales||[]).reduce((n,x)=>n+Number(x.total_amount||0),0),cost:(sales||[]).reduce((n,x)=>n+Number(x.total_cost||0),0)};
  }catch(err){
   if(output)output.textContent='หยุดชั่วคราว: '+(err.message||err)+'\\nทำสำเร็จแล้ว '+completedSales+' รายการขาย / '+completedClosings+' วันปิดยอด — ตรวจสอบก่อนเริ่มรอบใหม่';
