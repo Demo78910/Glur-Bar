@@ -1623,9 +1623,11 @@ function glurCanManageTeam(){return glurAdjustRole==='owner'}
 const GLUR_PERMISSION_ITEMS=[['stock_view','ดูสต๊อก'],['stock_use','บันทึกการใช้วัตถุดิบจริง'],['stock_create','เพิ่มสต๊อก'],['stock_edit','แก้ไขสต๊อก'],['stock_delete','ลบสต๊อก'],['stock_waste','จัดการของเสีย'],['recipes_view','ดูสูตร'],['recipes_create','เพิ่มสูตร'],['recipes_edit','แก้ไขสูตร'],['recipes_delete','ลบสูตร'],['sales_create','บันทึกยอดขาย'],['sales_edit','แก้ไขยอดขาย'],['sales_cancel','ยกเลิกยอดขาย'],['costs_view','ดูต้นทุน'],['expenses_manage','จัดการค่าใช้จ่าย'],['receiving_manage','รับสินค้าเข้า'],['reports_view','ดูรายงาน'],['closing_manage','ปิดยอดรายวัน'],['audit_view','ดูประวัติ'],['employees_edit','แก้ไขข้อมูลพนักงาน'],['employees_permissions','กำหนดสิทธิ์พนักงาน']];
 let glurMyPermissions={};
 function glurIsDeveloper(){return glurMyPermissions.system_developer===true}
+function glurIsHistoricalAdmin(){return glurMyPermissions.historical_admin===true}
+function glurSyncHistoricalNav(){const b=document.querySelector('#nav button[data-page="backdated-sales"]');if(b)b.style.display=glurIsHistoricalAdmin()?'':'none'}
 async function glurLoadMyPermissions(){
  const previous=glurMyPermissions;
- try{const {data,error}=await glurSupabase.rpc('glur_my_permissions',{p_shop_id:GLUR_SHOP_ID});if(error)throw error;glurMyPermissions=data||{};glurShowRoleNav();return true;}
+ try{const {data,error}=await glurSupabase.rpc('glur_my_permissions',{p_shop_id:GLUR_SHOP_ID});if(error)throw error;glurMyPermissions=data||{};glurShowRoleNav();glurSyncHistoricalNav();return true;}
  catch(e){glurMyPermissions=previous||{};console.warn('Permission refresh failed; retaining last known permissions:',e.message);glurShowRoleNav();return false;}
 }
 function glurCanDelegate(){return glurAdjustRole==='owner'||(glurAdjustRole==='manager'&&glurMyPermissions.employees_permissions===true)}
@@ -3687,7 +3689,7 @@ async function glurLoadBackdatedSales(){
  if(currentUser&&page==='backdated-sales')renderGlurBackdatedSales();
 }
 function renderGlurBackdatedSales(){
- const allowed=glurIsDeveloper();
+ const allowed=glurIsHistoricalAdmin();
  if(!allowed){shell('ลงขายย้อนหลัง','<div class="hint">ลงขายย้อนหลังได้เฉพาะนักพัฒนา</div>');return}
  if(!glurBackdatedDraft.business_date)glurBackdatedDraft.business_date=glurPreviousBusinessDay();
  const d=glurBackdatedDraft;
@@ -3714,7 +3716,7 @@ function renderGlurBackdatedSales(){
 (function(){
  const button=document.createElement('button');button.dataset.page='backdated-sales';button.innerHTML='<span>↶</span>ลงขายย้อนหลัง';document.querySelector('#nav [data-page="sales"]').insertAdjacentElement('afterend',button);
  const previousRender=render;render=function(){if(!currentUser)return;if(page==='backdated-sales'){document.body.classList.add('glur-backdated-screen');renderGlurBackdatedSales();if(window.glurApplyPermissionVisibility)window.glurApplyPermissionVisibility();return}document.body.classList.remove('glur-backdated-screen');previousRender()};
- const previousSet=setPage;setPage=function(p){if(p==='backdated-sales'&&!glurIsDeveloper()){toast('บัญชีนี้ไม่มีสิทธิ์บันทึกยอดขาย');return}previousSet(p);if(p==='backdated-sales')Promise.all([loadCloudStock(),loadCloudRecipes(),glurLoadBackdatedSales()]).then(()=>{if(page===p)renderGlurBackdatedSales()})};
+ const previousSet=setPage;setPage=function(p){if(p==='backdated-sales'&&!glurIsHistoricalAdmin()){toast('บัญชีนี้ไม่มีสิทธิ์บันทึกยอดขาย');return}previousSet(p);if(p==='backdated-sales')Promise.all([loadCloudStock(),loadCloudRecipes(),glurLoadBackdatedSales()]).then(()=>{if(page===p)renderGlurBackdatedSales()})};
 })();
 
 
