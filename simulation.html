@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GLUR.BAR — TEST Simulation Lab</title>
+<style>
+:root{color-scheme:light;--bg:#f6f2ed;--card:#fff;--ink:#342a23;--muted:#80746a;--line:#e7ddd4;--accent:#a85f38;--soft:#f5e9df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#2d1d15;color:#fff;padding:16px max(16px,calc((100vw - 1100px)/2));position:sticky;top:0;z-index:2}
+header b{font-size:20px;letter-spacing:1px}header small{display:block;color:#e5c8b2}
+main{max-width:1100px;margin:auto;padding:18px 14px 60px}.notice{background:#fff2e8;border:1px solid #e8c5ad;border-radius:12px;padding:12px;margin-bottom:14px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.label{font-size:12px;color:var(--muted)}.value{font-size:25px;font-weight:800;color:var(--accent);overflow-wrap:anywhere}
+h2{font-size:18px;margin:22px 0 10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button,.filebtn{border:1px solid var(--accent);border-radius:10px;background:var(--accent);color:white;padding:10px 13px;font:inherit;font-weight:650;cursor:pointer}
+button.alt,.filebtn.alt{background:white;color:var(--accent)}button.danger{background:#fff0ee;color:#a43e35;border-color:#d9aaa4}
+input[type=file]{display:none}.filebtn{display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--soft);position:sticky;top:68px}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
+small.muted,.muted{color:var(--muted)}.tag{display:inline-block;background:var(--soft);color:#815136;padding:3px 8px;border-radius:20px;font-size:11px}
+.day{margin-bottom:12px}.day h3{margin:0 0 8px;font-size:15px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=text],input[type=number]{border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%;width:100%}
+footer{margin-top:24px;color:var(--muted);font-size:12px}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.value{font-size:21px}.two{grid-template-columns:1fr}main{padding:12px 10px 50px}}
+@media print{header{position:static}.actions,.notice .hide-print{display:none!important}body{background:white}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><b>GLUR.BAR · SIMULATION LAB</b><small>TEST workspace · พื้นที่จำลองแยกจากยอดขายจริง</small></header>
+<main>
+<div class="notice"><b>โหมดจำลองเท่านั้น</b><br>ข้อมูลทั้งหมดเก็บในเบราว์เซอร์เครื่องนี้ (localStorage) ไม่เชื่อมต่อฐานข้อมูล ไม่สร้างบิลขายจริง ไม่หักสต๊อกจริง และไม่กระทบ LIVE หรือ TEST database. ใช้ตรวจสูตร รายงาน และปริมาณวัตถุดิบก่อนนำไปทดสอบในระบบจริง</div>
+<div class="actions">
+<label class="filebtn alt" for="csvFile">นำเข้า CSV</label><input id="csvFile" type="file" accept=".csv,text/csv">
+<button id="sampleBtn">โหลดชุดตัวอย่าง 1–10 ธ.ค.</button>
+<button class="alt" id="exportBtn">ส่งออก CSV</button>
+<button class="alt" id="reportBtn">พิมพ์ / บันทึก PDF</button>
+<button class="danger" id="clearBtn">ล้างข้อมูลจำลอง</button>
+</div>
+<div class="grid" id="kpis"></div>
+<h2>ยอดขายจำลองรายวัน</h2><div id="daily" class="stack"></div>
+<h2>รายการขาย</h2><div class="scroll"><table><thead><tr><th>วันที่</th><th>เมนู</th><th>จำนวน</th><th>ยอดขาย</th><th>ต้นทุน</th><th>กำไรขั้นต้น</th></tr></thead><tbody id="sales"></tbody></table></div>
+<h2>ตรวจสอบการตัดวัตถุดิบจำลอง</h2><p class="muted">คำนวณจากจำนวนแก้ว × ปริมาณต่อแก้ว ตามสูตรที่นำเข้า ไม่ใช่ movement ที่บันทึกในฐานข้อมูล</p>
+<div class="scroll"><table><thead><tr><th>วัตถุดิบ</th><th>หน่วย</th><th>ตั้งต้นจำลอง</th><th>ใช้ไป</th><th>คงเหลือจำลอง</th><th>ต้นทุนใช้ไป</th></tr></thead><tbody id="stock"></tbody></table></div>
+<h2>รูปแบบไฟล์ CSV สำหรับนำเข้า</h2>
+<p class="muted">หนึ่งแถวต่อหนึ่งเมนู-วัตถุดิบในวันนั้น ถ้าเมนูมีหลายวัตถุดิบให้ทำหลายแถว โดยคงวันที่และชื่อเมนูเดิม</p>
+<div class="scroll"><table><thead><tr><th>date</th><th>menu</th><th>qty</th><th>price</th><th>ingredient</th><th>unit</th><th>qty_per_glass</th><th>cost_per_unit</th><th>opening_stock</th></tr></thead><tbody><tr><td>2026-12-01</td><td>Example Highball</td><td>2</td><td>220</td><td>Whisky</td><td>ml</td><td>45</td><td>1.5</td><td>500</td></tr></tbody></table></div>
+<footer>หมายเหตุ: ชุดตัวอย่างเป็น scenario สำหรับทดสอบเท่านั้น ราคาต้นทุนและสต๊อกตั้งต้นต้องตรวจทานกับข้อมูลร้านก่อนนำไปใช้เป็นตัวเลขอ้างอิง</footer>
+</main>
+<script>
+const KEY='glur_test_simulation_lab_v1';
+const demoRecipes={
+'Bee My Glur':{price:320,ingredients:[['Lime Juice','ml',20,.0534,1000],['Olmeca Gold 700ml','ml',45,1.2857,1000],['ไข่ขาว OVF 450ml','ml',20,.1933,450],['น้ำผึ้งเวชพงศ์','ml',20,.4145,500]]},
+'Chadum Chadum':{price:280,ingredients:[['Gilbey’s 1L','ml',20,.504,1000],['PeachTree','ml',50,1.1114,700],['ชาไทยไซรัป','ml',80,.062,1000]]},
+'Chao Kho':{price:360,ingredients:[['Chalong Bay','ml',15,1.07,700],['Dead Man’s Fingers (DMF) 700 ml','ml',45,1.0571,700],['Lime Juice','ml',30,.0534,1000],['น้ำช่อมะพร้าว','ml',60,0,2400]]},
+'Chao Lay':{price:320,ingredients:[['Dead Man’s Fingers (DMF) 700 ml','ml',60,1.0571,700],['น้ำช่อมะพร้าว','ml',10,0,2400]]},
+'Jameson Highball':{price:220,ingredients:[['Jameson 700ml','ml',45,1.4986,700]]},
+'Mountain ขิง':{price:180,ingredients:[['Lime Juice','ml',15,.0534,1000],['Syrup1:1','ml',15,.0286,1000],['The Mountain King 70cl','ml',45,.7643,700]]},
+'Passion You Way':{price:220,ingredients:[['Lime Juice','ml',15,.0534,1000],['Monin Passion Fruit 1L','ml',20,.65,1000]]},
+'Valentine’s Special':{price:320,ingredients:[['KULOV 70 cl','ml',45,.4571,700],['Lime Juice','ml',15,.0534,1000],['MONIN Strawberry Syrup 700 ml','ml',15,.5429,700],['Ocean Spray Cranberry 1L.','ml',45,.199,1000],['ไข่ขาว OVF 450ml','ml',20,.1933,450]]}
+};
+const mix=[
+{'Bee My Glur':2,'Chadum Chadum':2,'Chao Kho':1,'Jameson Highball':2,'Passion You Way':1},
+{'Bee My Glur':2,'Chao Lay':2,'Mountain ขิง':2,'Valentine’s Special':1},
+{'Chadum Chadum':3,'Chao Kho':2,'Jameson Highball':2,'Passion You Way':2},
+{'Bee My Glur':3,'Chao Lay':2,'Mountain ขิง':2,'Valentine’s Special':2},
+{'Bee My Glur':2,'Chadum Chadum':2,'Chao Kho':2,'Jameson Highball':3,'Passion You Way':2},
+{'Chao Lay':3,'Mountain ขิง':3,'Valentine’s Special':2,'Passion You Way':2},
+{'Bee My Glur':3,'Chadum Chadum':3,'Chao Kho':2,'Jameson Highball':2},
+{'Bee My Glur':4,'Chao Lay':3,'Mountain ขิง':3,'Valentine’s Special':2,'Passion You Way':2},
+{'Chadum Chadum':3,'Chao Kho':3,'Jameson Highball':3,'Passion You Way':2},
+{'Bee My Glur':4,'Chao Lay':3,'Mountain ขิง':3,'Valentine’s Special':3,'Jameson Highball':2}
+];
+let rows=[];
+const money=n=>'฿'+Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+function loadDemo(){
+ rows=[];
+ mix.forEach((day,d)=>Object.entries(day).forEach(([menu,qty])=>{
+  const rec=demoRecipes[menu];rec.ingredients.forEach(([ingredient,unit,per,cost,opening])=>rows.push({date:'2026-12-'+String(d+1).padStart(2,'0'),menu,qty,price:rec.price,ingredient,unit,qty_per_glass:per,cost_per_unit:cost,opening_stock:opening}));
+ }));
+ save();render();
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(rows))}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function calculate(){
+ const salesMap=new Map(),stockMap=new Map();
+ rows.forEach(r=>{
+  const key=[r.date,r.menu].join('|');let s=salesMap.get(key);
+  if(!s){s={date:r.date,menu:r.menu,qty:Number(r.qty),price:Number(r.price),cost:0};salesMap.set(key,s)}
+  s.cost+=Number(r.qty)*Number(r.qty_per_glass)*Number(r.cost_per_unit);
+  let st=stockMap.get(r.ingredient+'|'+r.unit);
+  if(!st){st={name:r.ingredient,unit:r.unit,opening:Number(r.opening_stock)||0,used:0,cost:0};stockMap.set(r.ingredient+'|'+r.unit,st)}
+  st.used+=Number(r.qty)*Number(r.qty_per_glass);st.cost+=Number(r.qty)*Number(r.qty_per_glass)*Number(r.cost_per_unit);
+ });
+ const sales=[...salesMap.values()].map(s=>({...s,revenue:s.qty*s.price,profit:s.qty*s.price-s.cost}));
+ const daily=new Map();sales.forEach(s=>{let d=daily.get(s.date)||{date:s.date,qty:0,revenue:0,cost:0,profit:0};d.qty+=s.qty;d.revenue+=s.revenue;d.cost+=s.cost;d.profit+=s.profit;daily.set(s.date,d)});
+ const stock=[...stockMap.values()].map(s=>({...s,closing:s.opening-s.used}));
+ return {sales,daily:[...daily.values()].sort((a,b)=>a.date.localeCompare(b.date)),stock};
+}
+function render(){
+ const {sales,daily,stock}=calculate(),sum=(k,a)=>a.reduce((v,x)=>v+x[k],0),rev=sum('revenue',sales),cost=sum('cost',sales),qty=sum('qty',sales);
+ document.getElementById('kpis').innerHTML=[['ยอดขายรวม',money(rev)],['จำนวนแก้ว',qty.toLocaleString('th-TH')],['ต้นทุนวัตถุดิบ',money(cost)],['กำไรขั้นต้น',money(rev-cost)]].map(x=>'<div class="card"><div class="label">'+x[0]+'</div><div class="value">'+x[1]+'</div></div>').join('');
+ document.getElementById('daily').innerHTML=daily.map(d=>'<section class="card day"><h3>'+d.date+' <span class="tag">'+d.qty+' แก้ว</span></h3><div class="two"><div>ยอดขาย <b>'+money(d.revenue)+'</b></div><div>ต้นทุน <b>'+money(d.cost)+'</b></div><div>กำไรขั้นต้น <b>'+money(d.profit)+'</b></div></div></section>').join('')||'<div class="card muted">ยังไม่มีข้อมูลจำลอง</div>';
+ document.getElementById('sales').innerHTML=sales.sort((a,b)=>a.date.localeCompare(b.date)).map(s=>'<tr><td>'+escapeHtml(s.date)+'</td><td>'+escapeHtml(s.menu)+'</td><td>'+s.qty+'</td><td>'+money(s.revenue)+'</td><td>'+money(s.cost)+'</td><td>'+money(s.profit)+'</td></tr>').join('');
+ document.getElementById('stock').innerHTML=stock.sort((a,b)=>a.name.localeCompare(b.name)).map(s=>'<tr><td>'+escapeHtml(s.name)+'</td><td>'+escapeHtml(s.unit)+'</td><td>'+s.opening.toLocaleString('th-TH')+'</td><td>'+s.used.toLocaleString('th-TH',{maximumFractionDigits:3})+'</td><td><b style="color:'+(s.closing<0?'#b42318':'#28764c')+'">'+s.closing.toLocaleString('th-TH',{maximumFractionDigits:3})+'</b></td><td>'+money(s.cost)+'</td></tr>').join('');
+}
+function csvParse(text){
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(lines.length<2)throw Error('CSV ต้องมีหัวตารางและข้อมูลอย่างน้อย 1 แถว');
+ const parseLine=line=>{let a=[],v='',q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'&&q){v+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){a.push(v);v=''}else v+=c}a.push(v);return a};
+ const h=parseLine(lines[0]).map(x=>x.trim());const required=['date','menu','qty','price','ingredient','unit','qty_per_glass','cost_per_unit','opening_stock'];const missing=required.filter(x=>!h.includes(x));if(missing.length)throw Error('ขาดคอลัมน์: '+missing.join(', '));
+ return lines.slice(1).map((line,i)=>{const a=parseLine(line),o={};h.forEach((k,j)=>o[k]=(a[j]||'').trim());required.slice(2).forEach(k=>o[k]=Number(o[k]));if(!/^\d{4}-\d{2}-\d{2}$/.test(o.date)||!o.menu||!o.ingredient||!Number.isFinite(o.qty)||o.qty<=0||!Number.isFinite(o.price)||!Number.isFinite(o.qty_per_glass)||o.qty_per_glass<0||!Number.isFinite(o.cost_per_unit)||o.cost_per_unit<0)throw Error('ข้อมูลแถว '+(i+2)+' ไม่ถูกต้อง');return o});
+}
+document.getElementById('csvFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const imported=csvParse(await f.text());if(!confirm('นำเข้า '+imported.length+' แถว และแทนที่ข้อมูลจำลองเดิมทั้งหมดหรือไม่?'))return;rows=imported;save();render();alert('นำเข้าข้อมูลจำลองแล้ว')}catch(err){alert('นำเข้าไม่สำเร็จ: '+err.message)}e.target.value=''});
+document.getElementById('sampleBtn').onclick=()=>{if(rows.length&&!confirm('แทนที่ข้อมูลจำลองปัจจุบันด้วยชุดตัวอย่างหรือไม่?'))return;loadDemo()};
+document.getElementById('clearBtn').onclick=()=>{if(!confirm('ล้างข้อมูลจำลองทั้งหมดในเบราว์เซอร์นี้หรือไม่?'))return;rows=[];save();render()};
+document.getElementById('exportBtn').onclick=()=>{const header=['date','menu','qty','price','ingredient','unit','qty_per_glass','cost_per_unit','opening_stock'];const csv=[header.join(','),...rows.map(r=>header.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='GLUR_TEST_simulation.csv';a.click();URL.revokeObjectURL(a.href)};
+document.getElementById('reportBtn').onclick=()=>window.print();
+try{rows=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){rows=[]}render();
+</script>
+</body></html>
