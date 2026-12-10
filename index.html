@@ -614,12 +614,13 @@ function glurExplainFailure(message){
  if(/สต๊อกไม่พอ/i.test(m))return 'ปริมาณคงเหลือน้อยกว่าที่ต้องใช้ • ตรวจสอบสต๊อกหรือปรับจำนวนขาย';
  return 'ระบบไม่สามารถระบุสาเหตุที่แน่นอนได้จากข้อความนี้ • ตรวจสอบรายละเอียดด้านล่างก่อนลองใหม่';
 }
-function glurShowFailure(message){
+function glurShowFailure(message,showExact=false){
  let d=document.getElementById('glurFailureDialog');
- if(!d){d=document.createElement('dialog');d.id='glurFailureDialog';d.style.cssText='border:1px solid #ba6538;border-radius:16px;background:#241b18;color:#fff2e8;max-width:min(92vw,520px);width:100%;padding:22px;box-shadow:0 20px 60px #0009';d.innerHTML='<h3 style="margin:0 0 12px">⚠️ ทำรายการไม่สำเร็จ</h3><p id="glurFailureReason" style="line-height:1.7"></p><details style="margin:14px 0"><summary>รายละเอียดข้อผิดพลาด</summary><pre id="glurFailureRaw" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details><button id="glurFailureClose" type="button" style="padding:10px 20px;border-radius:9px;background:#ed9b5b;color:#26150c;border:0;font-weight:700">เข้าใจแล้ว</button>';document.body.appendChild(d);d.querySelector('#glurFailureClose').onclick=()=>d.close()}
- const raw=String(message||'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ').slice(0,900).replace(/(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g,'[hidden token]');
- d.querySelector('#glurFailureReason').textContent=glurExplainFailure(raw);
+ if(!d){d=document.createElement('dialog');d.id='glurFailureDialog';d.style.cssText='border:1px solid #ba6538;border-radius:16px;background:#241b18;color:#fff2e8;max-width:min(92vw,520px);width:100%;padding:22px;box-shadow:0 20px 60px #0009';d.innerHTML='<h3 style="margin:0 0 12px">⚠️ ทำรายการไม่สำเร็จ</h3><p id="glurFailureReason" style="line-height:1.7;overflow-wrap:anywhere"></p><details id="glurFailureDetails" style="margin:14px 0"><summary>รายละเอียดข้อผิดพลาด</summary><pre id="glurFailureRaw" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6"></pre></details><button id="glurFailureClose" type="button" style="padding:10px 20px;border-radius:9px;background:#ed9b5b;color:#26150c;border:0;font-weight:700">เข้าใจแล้ว</button>';document.body.appendChild(d);d.querySelector('#glurFailureClose').onclick=()=>d.close()}
+ const raw=String(message||'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ').slice(0,1600).replace(/(eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)/g,'[hidden token]');
+ d.querySelector('#glurFailureReason').textContent=showExact?'สาเหตุที่ระบบแจ้ง: '+raw:glurExplainFailure(raw);
  d.querySelector('#glurFailureRaw').textContent=raw;
+ d.querySelector('#glurFailureDetails').open=!!showExact;
  if(!d.open)d.showModal();
 }
 function toast(msg){const text=String(msg??'');const t=document.getElementById('toast');t.textContent=text;t.classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.add('hidden'),3600);if(/ไม่สำเร็จ|ไม่ได้|ไม่สามารถ|ผิดพลาด|ไม่ถูกต้อง|ไม่มีสิทธิ์|สต๊อกไม่พอ|กรุณา|ล้มเหลว|error:/i.test(text))glurShowFailure(text)}
@@ -2184,7 +2185,16 @@ renderSettings=function(){
    if(result?.cancelled){output.textContent='ยกเลิกแล้ว ยังไม่มีการเปลี่ยนแปลง';return}
    output.textContent='สำเร็จ · '+result.sales+' รายการขาย · '+result.drinks+' แก้ว · '+result.closings+' วันปิดยอด · ยอดขาย '+money(result.total)+' · ต้นทุน '+money(result.cost)+' · Run '+result.runId;
    toast('จำลองยอดขายและปิดยอด TEST สำเร็จ');
-  }catch(err){output.textContent='หยุดการทำงาน: '+(err.message||err);toast('จำลองไม่สำเร็จ กรุณาตรวจข้อความ')}
+  }catch(err){
+   const message=err?.message||String(err||'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ');
+   output.textContent='หยุดการทำงาน: '+message;
+   output.style.cssText='margin-top:10px;padding:12px;border:2px solid #b94d43;border-radius:10px;background:#fff0ed;color:#9f3028;white-space:pre-wrap;line-height:1.6;font-weight:600';
+   const fromField=document.getElementById('glurSimFrom'),toField=document.getElementById('glurSimTo'),choices=document.getElementById('glurSimRecipeChoices');
+   const dateError=/วันที่|ช่วงวันที่/i.test(message);
+   [fromField,toField].forEach(el=>{if(el){el.style.borderColor=dateError?'#c62828':'';el.style.boxShadow=dateError?'0 0 0 2px #c6282840':''}});
+   if(choices&&/เมนู|สูตร/i.test(message)){choices.style.border='2px solid #c62828';choices.style.borderRadius='8px';choices.style.padding='8px'}
+   glurShowFailure(message,true);
+  }
   finally{simButton.disabled=false;simButton.textContent='สุ่มยอดขายและปิดยอดรายวัน';}
  };
 
