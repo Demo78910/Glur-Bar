@@ -2094,8 +2094,8 @@ async function glurRunTestSimulation(){
    const {data:prior,error:priorError}=await glurSupabase.from('glur_daily_closings').select('id').eq('shop_id',GLUR_TEST_SHOP_ID).eq('business_date',day.date).eq('note',closingNote).limit(1);
    if(priorError)throw priorError;
    if(!(prior||[]).length){
-    const {error:closeError}=await glurSupabase.rpc('glur_close_business_day',{p_shop_id:GLUR_TEST_SHOP_ID,p_business_date:day.date,p_note:closingNote});
-    if(closeError)throw Error('ปิดยอด '+day.date+' ไม่สำเร็จ: '+closeError.message);
+    const {error:closeError}=await glurSupabase.rpc('glur_simulation_close_business_day',{p_shop_id:GLUR_TEST_SHOP_ID,p_business_date:day.date,p_run_id:runId});
+    if(closeError)throw Error('ปิดยอดจำลอง '+day.date+' ไม่สำเร็จ: '+closeError.message);
    }
    completedClosings++;
    if(output)output.textContent='กำลังจำลอง… '+completedSales+' รายการขาย · ปิดยอดแล้ว '+completedClosings+'/'+daily.length+' วัน';
