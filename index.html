@@ -3709,7 +3709,10 @@ function renderGlurBackdatedSales(){
  const key='glur_pending_backdated_sale_'+GLUR_SHOP_ID+'_'+currentUser.id;
  try{const fingerprint=JSON.stringify([r.id,q,note,day]);let pending;try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch(_){pending=null}if(!pending||pending.fingerprint!==fingerprint){pending={fingerprint,key:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(pending))}
  const {error}=await glurSupabase.rpc('glur_record_backdated_sale',{p_shop_id:GLUR_SHOP_ID,p_recipe_id:r.id,p_quantity:q,p_note:note,p_business_date:day,p_request_key:pending.key});if(error)throw error;
- sessionStorage.removeItem(key);glurBackdatedDraft={recipe_id:'',quantity:'1',business_date:day,note:''};toast('เพิ่มยอดขายให้วันที่ '+day+' และตัดสต๊อกแล้ว');glurBackdatedBusy=false;
+ const {data:closings,error:closeError}=await glurSupabase.from('glur_daily_closings').select('id').eq('shop_id',GLUR_SHOP_ID).eq('business_date',day);
+ if(closeError)throw closeError;
+ for(const close of (closings||[])){const {error:reconcileError}=await glurSupabase.rpc('glur_reconcile_daily_closing',{p_shop_id:GLUR_SHOP_ID,p_closing_id:close.id,p_apply:true,p_reason:'ปรับยอดปิดวันจากรายการขายย้อนหลัง: '+note});if(reconcileError)throw reconcileError;}
+ sessionStorage.removeItem(key);glurBackdatedDraft={recipe_id:'',quantity:'1',business_date:day,note:''};toast('เพิ่มยอดขายและปรับยอดปิดวัน '+day+' แล้ว');glurBackdatedBusy=false;
  await Promise.all([loadCloudStock(),loadGlurSales(),glurLoadBackdatedSales(),glurLoadFinance()]);
  }catch(err){toast('ยังยืนยันผลไม่ได้: '+(err.message||err)+' · หากเน็ตหลุด ให้ลองรายการเดิมอีกครั้ง');}
  finally{glurBackdatedBusy=false;if(f.isConnected){button.disabled=false;button.textContent='บันทึกขายย้อนหลังและตัดสต๊อก'}}
